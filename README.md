@@ -1,0 +1,27 @@
+# Tascabile
+
+Emulatore di Game Boy, Game Boy Color e Game Boy Advance in una pagina statica. Nessun server, nessuna compilazione.
+
+## Pubblicarlo
+Copia questa cartella su un hosting HTTPS qualsiasi (GitHub Pages, Netlify, Cloudflare Pages…).
+In locale: `python3 -m http.server 8000`, poi apri http://localhost:8000.
+
+## Attivare l'accesso con Google
+I dati vanno nella cartella riservata all'app del Google Drive di ciascun utente (`drive.appdata`): l'app non vede altri file.
+1. Su https://console.cloud.google.com crea un progetto e abilita **Google Drive API**.
+2. Configura la schermata di consenso OAuth: tipo *Esterno*, nome dell'app, email di contatto. Aggiungi l'ambito `https://www.googleapis.com/auth/drive.appdata`.
+3. Credenziali > Crea credenziali > **ID client OAuth** > *Applicazione web*. In "Origini JavaScript autorizzate" metti l'indirizzo del sito, senza percorso (es. `https://nome.github.io`) e `http://localhost:8000` per le prove.
+4. Incolla l'ID client in `config.js`. Non serve il client secret: non metterlo mai qui.
+5. In modalità *Test* entrano solo gli utenti che elenchi; per aprirlo a tutti, pubblica l'app dalla schermata di consenso.
+
+## Come si comporta la sincronizzazione
+- Salvataggi e stati si copiano da soli; le ROM solo se l'utente lo attiva.
+- Se una partita è cambiata su due dispositivi, il sito chiede quale tenere. Per lo stato "Automatico" vince il più recente.
+- L'accesso Google dura circa un'ora, poi compare "Riconnetti". Nel frattempo si salva nel browser.
+- Eliminare un gioco lo toglie da questo browser e dal Drive. Un altro dispositivo che ne ha ancora copia la ricaricherà.
+
+## File
+`index.html`, `style.css`, `app.js` interfaccia · `emu.js` avvio del core · `sync.js` Google Drive · `core/` mGBA in WebAssembly · `demo-src/` sorgente C del gioco Lucciole (`build.sh`, CC0)
+
+## Licenze
+mGBA: MPL 2.0. Frontend RetroArch nel core: GPL 3. Core tratto da `@emulatorjs/core-mgba` 4.2.3; sorgenti: https://github.com/EmulatorJS/mgba, https://github.com/EmulatorJS/RetroArch, https://github.com/EmulatorJS/build.

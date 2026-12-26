@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Tascabile</title>
+<meta name="claude:search" content="Emulatore di Game Boy, Game Boy Color e Game Boy Advance che gira nel browser. Si carica una propria ROM (.gb, .gbc, .gba o .zip) e si gioca con tastiera, tocco o gamepad, con salvataggi, stati, riavvolgimento e avanti veloce. Sul sito pubblicato i dati si sincronizzano con Google Drive. Una console portatile viola su fondo giallo, con un gioco demo incluso. GBA, GBC emulator, retro gaming.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffcf1f">
+<link rel="manifest" href="app.webmanifest">
+<link rel="icon" href="icons/192.png">
+<link rel="apple-touch-icon" href="icons/180.png">
+<meta name="apple-mobile-web-app-title" content="Tascabile">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;900&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Tascabile</h1>
+  <p>Game Boy, Color e Advance nel browser</p>
+  <button id="gin" hidden><svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.700 1.200 9.200 3.600l6.900-6.900C35.900 2.400 30.500 0 24 0 14.600 0 6.500 5.400 2.600 13.200l8 6.200C12.400 13.700 17.700 9.500 24 9.500z"/><path fill="#4285F4" d="M47 24.600c0-1.600-.2-3.100-.4-4.600H24v9h12.900c-.6 3-2.200 5.500-4.800 7.200l7.700 6C44.400 38 47 31.800 47 24.600z"/><path fill="#FBBC05" d="M10.500 28.600a14.500 14.500 0 0 1 0-9.200l-8-6.200a24 24 0 0 0 0 21.600l8-6.200z"/><path fill="#34A853" d="M24 48c6.500 0 11.900-2.100 15.900-5.800l-7.700-6c-2.200 1.500-5 2.300-8.200 2.300-6.300 0-11.600-4.200-13.500-9.900l-8 6.200C6.500 42.600 14.600 48 24 48z"/></svg><span>Accedi<i> con Google</i></span></button>
+  <button id="open" class="main">Carica ROM</button>
+  <input id="file" type="file" accept=".gb,.gbc,.gba,.zip,application/zip,application/octet-stream" multiple hidden>
+</header>
+
+<main>
+<section id="stage" aria-label="Console">
+  <div id="unit">
+    <button class="sh l" data-b="l" aria-label="Dorsale L">L</button>
+    <button class="sh r" data-b="r" aria-label="Dorsale R">R</button>
+    <div id="pad" role="group" aria-label="Croce direzionale"><i></i><i></i><b></b></div>
+    <div id="bezel">
+      <div id="lcd"><img id="poster" src="demo/lucciole.png" alt="Schermata del gioco demo Lucciole: un gatto arancione caccia lucciole al tramonto">
+        <div id="off"><button id="power" class="main">Gioca a Lucciole</button><span id="hint">oppure trascina qui una tua ROM</span></div>
+        <div id="grid" hidden></div>
+      </div>
+      <p><span id="led"></span><span id="now">Spenta</span></p>
+    </div>
+    <div id="ab"><button data-b="b" aria-label="Tasto B">B</button><button data-b="a" aria-label="Tasto A">A</button></div>
+    <div id="ss"><button data-b="select">Select</button><button id="menu">Menu</button><button data-b="start">Start</button></div>
+    <div id="quick"><button id="qrew" aria-label="Riavvolgi (tieni premuto)"><svg viewBox="0 0 24 16"><path d="M12 0v16L0 8zM24 0v16L12 8z"/></svg></button><button id="qff" aria-label="Veloce"><svg viewBox="0 0 24 16"><path d="M0 0v16l12-8zM12 0v16l12-8z"/></svg></button></div>
+  </div>
+  <div id="bar" role="toolbar" aria-label="Comandi emulatore">
+    <button id="pause" disabled>Pausa</button>
+    <button id="rew" disabled>Riavvolgi</button>
+    <button id="ff" disabled aria-pressed="false">Veloce 3×</button>
+    <button id="save" disabled>Salva stato</button>
+    <button id="load" disabled>Carica stato</button>
+    <button id="reset" disabled>Riavvia</button>
+    <button id="full" disabled>Schermo intero</button>
+    <label for="vol">Volume <input id="vol" type="range" min="0" max="100" value="70"></label>
+  </div>
+  <p id="msg" role="status"></p>
+</section>
+
+<section id="games">
+  <h2>I tuoi giochi</h2>
+  <p id="where">Restano in questo browser, su questo dispositivo: nessun file viene inviato altrove.</p>
+  <div id="cloud" hidden><strong id="cwho"></strong><span id="cstat" role="status"></span>
+    <label for="croms" class="check"><input id="croms" type="checkbox"> Copia anche le ROM sul mio Drive</label>
+    <button id="csync">Sincronizza ora</button><button id="cout">Esci</button></div>
+  <div id="shelf"></div>
+</section>
+
+<section id="states">
+  <h2>Stati salvati</h2>
+  <p>Fotografano la partita in un punto esatto. “Automatico” si aggiorna quando lasci il gioco.</p>
+  <div id="slots"></div>
+  <div class="row">
+    <button id="exp" disabled>Esporta salvataggio .sav</button>
+    <button id="imp" disabled>Importa salvataggio .sav</button>
+    <input id="savfile" type="file" accept=".sav,.srm,application/octet-stream" hidden>
+  </div>
+</section>
+
+<section id="setup">
+  <div>
+    <h2>Tasti</h2>
+    <p>Tocca un comando e premi il tasto che preferisci. <span id="gp">I gamepad funzionano appena li colleghi e premi un pulsante.</span></p>
+    <div id="keys"></div>
+    <button id="keyreset">Ripristina i tasti</button>
+  </div>
+  <div>
+    <h2>Aspetto</h2>
+    <fieldset><legend>Scocca</legend><div id="shells"></div></fieldset>
+    <label for="gbpal">Colori per i giochi Game Boy in bianco e nero
+      <select id="gbpal">
+        <option value="Grayscale">Grigi</option><option value="DMG Green">Verde originale</option><option value="GB Pocket">Pocket</option>
+        <option value="GB Light">Light</option><option value="GBC Brown ↑">Marrone</option><option value="GBC Blue ←">Blu</option>
+        <option value="GBC Pale Yellow ↓">Giallo chiaro</option><option value="GBC Green →">Verde e rosso</option><option value="GBC Reverse →B">Negativo</option>
+      </select></label>
+    <label for="cc">Resa dei colori
+      <select id="cc"><option value="OFF">Vivaci</option><option value="Auto">Come sullo schermo originale</option></select></label>
+    <label for="lcdgrid" class="check"><input id="lcdgrid" type="checkbox"> Griglia dei pixel LCD</label>
+  </div>
+</section>
+</main>
+
+<footer>
+  <p>Tascabile non contiene giochi commerciali: usa copie dei giochi che possiedi o homebrew liberi. Non è affiliato a Nintendo.</p>
+  <p>Emulazione di <a href="https://mgba.io">mGBA</a> (MPL 2.0) e RetroArch (GPL 3), compilati da <a href="https://github.com/EmulatorJS/mgba">EmulatorJS</a>. Lucciole è un gioco originale di pubblico dominio.</p>
+</footer>
+<div id="drop" hidden>Lascia qui la ROM</div>
+<dialog id="sheet" aria-label="Menu di gioco"><h2></h2><div id="sheetbar"></div>
+  <div class="row"><button id="quit">Esci dal gioco</button><button id="resume" class="main">Riprendi</button></div></dialog>
+<dialog id="ask"><p></p><div class="row"><button value="no"></button><button value="ok" class="main"></button></div></dialog>
+
+<script src="config.js"></script>
+<script src="sync.js"></script>
+<script src="emu.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

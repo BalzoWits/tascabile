@@ -1,0 +1,3 @@
+demo-src/*.elf
+demo-src/gfx.h
+__pycache__/
