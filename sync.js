@@ -49,17 +49,22 @@ const Cloud = (() => {
     return { ...meta, data: new Uint8Array(b.slice(at + pic)), ...(pic ? { pic: new Blob([b.slice(at, at + pic)], { type: 'image/png' }) } : {}) };
   }
 
+  // La cartella è comune a tutte le app dello stesso progetto Google: si toccano solo i file con questo prefisso.
+  const PRE = 'tascabile/';
   async function list() {
     const map = new Map(); let page = '';
     do {
       const j = await (await call(`${API}files?spaces=appDataFolder&pageSize=1000&fields=nextPageToken,files(id,name,appProperties)${page && '&pageToken=' + encodeURIComponent(page)}`)).json();
-      for (const f of j.files) { const t = +f.appProperties?.t || 0, o = map.get(f.name); if (!o || t > o.t) map.set(f.name, { id: f.id, t }); }
+      for (const f of j.files) {
+        if (!f.name.startsWith(PRE)) continue;
+        const n = f.name.slice(PRE.length), t = +f.appProperties?.t || 0, o = map.get(n); if (!o || t > o.t) map.set(n, { id: f.id, t });
+      }
       page = j.nextPageToken || '';
     } while (page);
     return map;
   }
   async function push(name, rec, id) {
-    const body = await pack(rec), meta = { appProperties: { t: String(rec.t) }, ...(id ? {} : { name, parents: ['appDataFolder'] }) };
+    const body = await pack(rec), meta = { appProperties: { t: String(rec.t) }, ...(id ? {} : { name: PRE + name, parents: ['appDataFolder'] }) };
     const r = await call(`${UP}files${id ? '/' + id : ''}?uploadType=resumable`, { method: id ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(meta) });
     await call(r.headers.get('Location'), { method: 'PUT', body });
   }
