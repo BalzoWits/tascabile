@@ -153,11 +153,15 @@ body.fill{overflow:hidden;position:fixed;inset:0}
 .ds #ab [data-b=x]{top:0;left:calc(var(--u)*.67)}.ds #ab [data-b=b]{bottom:0;left:calc(var(--u)*.67)}.ds #ab [data-b=y]{left:0;top:calc(var(--u)*.67)}.ds #ab [data-b=a]{right:0;top:calc(var(--u)*.67)}
 .ds #lcd canvas{touch-action:none}.ds #poster{object-fit:contain}
 .fill .ds #bezel p{display:none}
+/* verticale: schermi più grandi possibile, comandi compatti sotto. I tasti crescono solo se avanza altezza. */
 @media(max-aspect-ratio:1/1){
- .fill #unit.ds{--u:min(19.5vw,11.2vh,100px);grid-template:"sl bezel sr" minmax(0,1fr) "se bezel st" minmax(0,1fr) "quick quick quick" 44px "padd padd padd" auto/minmax(0,1fr) auto minmax(0,1fr);gap:8px 6px}
- .fill .ds #bezel{align-self:start;margin:0;padding:0;border-radius:0 0 8px 8px;background:none}
+ .fill #unit.ds{--u:clamp(min(14.5vw,8.2vh,(100vw - 148px)/4.2),calc((100dvh - 150vw - 70px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))/2.1),min((100vw - 148px)/4.2,100px));grid-template:"bezel bezel bezel" minmax(0,1fr) "sl quick sr" 40px "padd mid ab" auto/auto minmax(0,1fr) auto;gap:6px 8px}
+ .fill .ds #bezel{align-self:start;justify-self:stretch;margin:0 -6px;padding:0;border-radius:0;background:none}
  .fill .ds #ss{display:contents}
- .fill .ds .sh,.fill .ds #ss [data-b]{width:100%;min-width:0;height:auto;max-height:130px;align-self:center;justify-self:stretch;height:100%;padding:0;border-radius:14px!important;transform:none;writing-mode:vertical-rl;text-align:center;font-size:14px;display:grid;place-content:center}
- .fill .ds #ss [data-b=select]{grid-area:se}.fill .ds #ss [data-b=start]{grid-area:st}
- .fill .ds #menu{grid-area:quick;justify-self:center;margin-right:110px;min-height:44px}.fill .ds #quick{grid-area:quick;justify-self:center;margin-left:110px}.fill .ds #quick button{min-width:92px}
+ .fill .ds #pad{margin:0}.fill .ds #ab{grid-area:ab;margin:0}
+ .fill .ds .sh{width:100%;min-width:0;height:40px;padding:0;border-radius:14px!important}
+ .fill .ds #ss button,.fill .ds #quick button{width:calc(50% - 3px);min-width:0;min-height:40px;padding:0;font-size:13px;border-radius:14px}
+ .fill .ds #menu,.fill .ds #ss [data-b=select]{justify-self:start}.fill .ds #quick,.fill .ds #ss [data-b=start]{justify-self:end}
+ .fill .ds #menu{grid-area:quick}.fill .ds #quick{grid-area:quick;width:calc(50% - 3px)}.fill .ds #quick #qff{width:100%}
+ .fill .ds #ss [data-b]{grid-area:mid;align-self:center}
 }

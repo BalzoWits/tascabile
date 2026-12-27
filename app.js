@@ -1,5 +1,5 @@
 {
-const VERSION = '27.12.8';
+const VERSION = '27.12.9';
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 
@@ -408,14 +408,15 @@ function release() { for (const s of Object.values(src)) s.clear(); ptr.clear();
 const ptr = new Map();
 function hitTest(e) {
   const p = $('pad').getBoundingClientRect(), dx = e.clientX - (p.x + p.width / 2), dy = e.clientY - (p.y + p.height / 2), d = Math.hypot(dx, dy);
-  if (ptr.get(e.pointerId)?.pad || d < p.width * .6) {
+  const b = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('[data-b]');
+  // appoggiando il dito su un tasto vicino alla croce vince il tasto
+  if (ptr.get(e.pointerId)?.pad || !b && d < p.width * .6) {
     const out = []; out.pad = true;
     if (d > p.width * .09) { const a = Math.atan2(dy, dx) / Math.PI * 8; // 16 settori
       if (Math.abs(a) < 3) out.push('right'); if (Math.abs(a) > 5) out.push('left');
       if (a > 1 && a < 7) out.push('down'); if (a < -1 && a > -7) out.push('up'); }
     return out;
   }
-  const b = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('[data-b]');
   return b ? [b.dataset.b] : [];
 }
 const touch = () => { src.touch = new Set([...ptr.values()].flat()); sync(); };
@@ -630,7 +631,7 @@ function fit() {
   const gb = rom && rom.ext !== 'gba'; let w = ds ? 256 : gb ? 160 : 240, h = ds ? 384 : gb ? 144 : 160; const full = filled();
   const tall = innerWidth <= innerHeight && (full || innerWidth <= 860), low = innerHeight <= 520, dpr = devicePixelRatio || 1, box = $('unit').clientWidth;
   const cs = getComputedStyle($('unit')), pt = parseFloat(cs.paddingTop), pb = parseFloat(cs.paddingBottom);
-  if (ds && full && tall) return size(Math.min((innerWidth - 112) / 256, (innerHeight - pt - pb - $('pad').offsetHeight - 84) / 384), 256, 384, dpr);
+  if (ds && full && tall) return size(Math.min(innerWidth / 256, (innerHeight - pt - pb - $('pad').offsetHeight - 58) / 384), 256, 384, dpr);
   const aw = full ? (tall ? innerWidth : box - 2 * Math.max(146, innerWidth * .16) - 34) : tall ? box - 52 : box - 2 * Math.max(150, innerWidth * .17);
   const ah = full ? (tall ? innerHeight * .5 - pt : innerHeight - pt - pb - (low ? 0 : 40)) : tall ? Math.max(240, innerHeight * .55) : Math.max(300, innerHeight * .68);
   // in orizzontale gli schermi DS stanno uno sopra l'altro o affiancati: vince la disposizione più grande
