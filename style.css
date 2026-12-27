@@ -144,3 +144,4 @@ body.fill{overflow:hidden;position:fixed;inset:0}
 #quick b{color:#fff;font-size:15px}
 #ver{display:block;margin-top:12px;text-align:center;font-size:13px}#speed button{touch-action:none}
 #menu{touch-action:none}
+#unit,#unit *,.fill,.fill *,#bar button,#speed *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}

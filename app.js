@@ -1,5 +1,5 @@
 {
-const VERSION = '27.12.6';
+const VERSION = '27.12.7';
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 
@@ -396,6 +396,18 @@ $('unit').addEventListener('pointerdown', e => {
 addEventListener('pointermove', e => { if (ptr.has(e.pointerId)) { ptr.set(e.pointerId, hitTest(e)); touch(); } });
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, e => { if (ptr.delete(e.pointerId)) touch(); });
 $('unit').addEventListener('contextmenu', e => e.preventDefault());
+/* iPhone: tocchi ripetuti o lunghi aprono "Seleziona, Copia…". Bloccare touchstart lo impedisce;
+   i comandi usano gli eventi pointer, che arrivano lo stesso. */
+$('unit').addEventListener('touchstart', e => {
+  const control = e.target.closest('#pad,[data-b]');
+  if (!control && !(document.body.classList.contains('fill') && !e.target.closest('button'))) return;
+  if (e.cancelable) e.preventDefault();
+  const s = getSelection(); if (s?.rangeCount && !s.isCollapsed) s.removeAllRanges();
+}, { passive: false });
+document.addEventListener('selectstart', e => {
+  const t = e.target.nodeType === 1 ? e.target : e.target.parentElement;
+  if ((document.body.classList.contains('fill') || t?.closest('#unit')) && !t?.closest('input,textarea')) e.preventDefault();
+});
 // iPhone sblocca l'audio solo quando il dito si solleva (touchend/click), non quando si appoggia.
 // Lo stato può essere anche "interrupted", dopo una chiamata o il blocco schermo.
 function wake() { if (game && !paused) hush(true); const a = game?.audio; if (a && a.state !== 'running' && a.state !== 'closed') a.resume().catch(() => {}); }
