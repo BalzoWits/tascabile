@@ -1,8 +1,10 @@
 /* Emu: involucro minimo intorno al core mGBA (RetroArch compilato in WebAssembly).
    Ogni partita crea un'istanza nuova del core con il proprio canvas. */
 const Emu = (() => {
-  const CORE = 'core/mgba_libretro';
-  const BTN = { b: 0, select: 2, start: 3, up: 4, down: 5, left: 6, right: 7, a: 8, l: 10, r: 11 };
+  // Una pagina può scegliere un altro core definendo EMU_OPTS prima di questo file (vedi prova-ds.html).
+  const OPT = { core: 'mgba_libretro', bytes: 4593251, dir: 'mGBA', rewind: true, ...window.EMU_OPTS };
+  const CORE = 'core/' + OPT.core;
+  const BTN = { b: 0, y: 1, select: 2, start: 3, up: 4, down: 5, left: 6, right: 7, a: 8, x: 9, l: 10, r: 11 };
   let wasm, scriptReady;
 
   const CFG = `autosave_interval = 0
@@ -15,7 +17,7 @@ video_smooth = false
 aspect_ratio_index = "24"
 video_font_enable = false
 fastforward_ratio = 3.0
-rewind_enable = true
+rewind_enable = ${OPT.rewind}
 rewind_granularity = 2
 savefile_directory = "/data/saves"
 `;
@@ -68,9 +70,9 @@ savefile_directory = "/data/saves"
       };
       put(M.FS, '/home/web_user/.config/retroarch/retroarch.cfg', CFG);
       M.callbacks.setupCoreSettingFile = p => put(M.FS, p, Object.entries(options).map(([k, v]) => `${k} = "${v}"\n`).join(''));
-      put(M.FS, '/data/saves/mGBA/.dir', '');         // la cartella deve esistere, o il core salva altrove
-      if (save) put(M.FS, '/data/saves/mGBA/game.srm', save);
-      put(M.FS, '/game.' + ext, rom);
+      put(M.FS, '/data/saves/' + OPT.dir + '/.dir', '');         // la cartella deve esistere, o il core salva altrove
+      if (save) put(M.FS, '/data/saves/' + OPT.dir + '/game.srm', save);
+      if (OPT.bigRom) M.FS.writeFile('/game.' + ext, rom, { canOwn: true }); else put(M.FS, '/game.' + ext, rom);   // canOwn: niente seconda copia in memoria
       M.callMain(['/game.' + ext]);
       M.resumeMainLoop();
       g.f.kbd(0);
@@ -135,5 +137,5 @@ savefile_directory = "/data/saves"
       this.M = this.f = null;
     }
   }
-  return { preload, Game, BTN: Object.keys(BTN), get bytes() { return 4593251; } };
+  return { preload, Game, BTN: Object.keys(BTN), get bytes() { return OPT.bytes; } };
 })();
