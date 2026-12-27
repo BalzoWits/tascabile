@@ -1,15 +1,25 @@
 {
-const VERSION = '27.12.7';
+const VERSION = '27.12.8';
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 
 /* ---------- archivio locale (IndexedDB, con ripiego in memoria) ---------- */
-const mem = { roms: new Map(), saves: new Map(), states: new Map() };
+/* roms: i dati del gioco. meta: tutto il resto (nome, immagine, ultima partita), così per disegnare la libreria
+   o aggiornare un'anteprima non si leggono né riscrivono giochi da centinaia di MB. */
+const mem = { roms: new Map(), meta: new Map(), saves: new Map(), states: new Map() };
+const cardOf = ({ data, ...m }) => ({ ...m, size: data?.size ?? data?.length ?? m.size });
 const dbp = new Promise(ok => {
   try {
-    const r = indexedDB.open('tascabile', 1);
-    r.onupgradeneeded = () => ['roms', 'saves', 'states'].forEach(s => r.result.createObjectStore(s));
-    r.onsuccess = () => ok(r.result); r.onerror = r.onblocked = () => ok(null);
+    const r = indexedDB.open('tascabile', 2);
+    r.onupgradeneeded = e => {
+      const d = r.result;
+      if (e.oldVersion < 1) ['roms', 'saves', 'states'].forEach(s => d.createObjectStore(s));
+      const meta = d.createObjectStore('meta');       // dalla versione 1: si copiano le schede, i giochi restano dove sono
+      if (e.oldVersion) r.transaction.objectStore('roms').openCursor().onsuccess = c => { const q = c.target.result; if (q) { meta.put(cardOf(q.value), q.key); q.continue(); } };
+    };
+    r.onsuccess = () => { r.result.onversionchange = () => { r.result.close(); location.reload(); }; ok(r.result); };
+    r.onerror = () => ok(null);
+    r.onblocked = () => { $('msg').textContent = 'Chiudi le altre schede di Tascabile per completare l’aggiornamento.'; };
   } catch { ok(null); }
 });
 async function tx(store, mode, fn) {
@@ -25,26 +35,35 @@ const del = async (s, k) => await dbp ? tx(s, 'readwrite', o => o.delete(k)) : m
 const keysOf = async s => await dbp ? tx(s, 'readonly', o => o.getAllKeys()) : [...mem[s].keys()];
 const all = async s => await dbp ? tx(s, 'readonly', o => o.getAll()) : [...mem[s].values()];
 
+const putRom = async r => { await put('roms', r.id, { data: r.data }); await put('meta', r.id, cardOf(r)); };
+const romData = async id => { const d = (await get('roms', id))?.data; if (!d) throw new Error('gioco non trovato in questo browser'); return d instanceof Blob ? new Uint8Array(await d.arrayBuffer()) : d; };
+
 /* ---------- preferenze ---------- */
-const KEYS = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', a: 'KeyX', b: 'KeyZ', l: 'KeyA', r: 'KeyS',
+const KEYS = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', a: 'KeyX', b: 'KeyZ', x: 'KeyD', y: 'KeyC', l: 'KeyA', r: 'KeyS',
   start: 'Enter', select: 'Backspace', ff: 'Space', rew: 'KeyR', pause: 'KeyP', save: 'Digit1', load: 'Digit2' };
-const LABEL = { up: 'Su', down: 'Giù', left: 'Sinistra', right: 'Destra', a: 'A', b: 'B', l: 'L', r: 'R', start: 'Start', select: 'Select',
+const LABEL = { up: 'Su', down: 'Giù', left: 'Sinistra', right: 'Destra', a: 'A', b: 'B', x: 'X (solo DS)', y: 'Y (solo DS)', l: 'L', r: 'R', start: 'Start', select: 'Select',
   ff: 'Veloce (tieni)', rew: 'Riavvolgi', pause: 'Pausa', save: 'Salva stato', load: 'Carica stato' };
 const prefs = { keys: { ...KEYS }, vol: 70, shell: 'viola', gbpal: 'Grayscale', cc: 'OFF', grid: false, fast: 3, cloudRoms: false, last: '', owner: '', ownerName: '', base: {}, dead: [] };
 try { const p = JSON.parse(localStorage.getItem('tascabile') || '{}'); Object.assign(prefs, p, { keys: { ...KEYS, ...p.keys } }); } catch {}
 const keep = () => { try { localStorage.setItem('tascabile', JSON.stringify(prefs)); } catch {} };
 
 /* ---------- stato ---------- */
+const isDs = () => rom?.ext === 'nds';
 let game = null, rom = null, paused = false, busy = false, savedHash = '', msgTimer, waiting = null;
 const say = (t, stay) => { $('msg').textContent = t; clearTimeout(msgTimer); if (!stay) msgTimer = setTimeout(() => { $('msg').textContent = ''; }, 3500); };
 const fail = e => { console.error(e); say(e?.name === 'QuotaExceededError' ? 'Spazio del browser esaurito: elimina qualche gioco.' : 'Qualcosa non ha funzionato: ' + (e?.message || e), true); };
 
-function hash(u8) {                       // cyrb53
-  let a = 0xdeadbeef, b = 0x41c6ce57;
-  for (let i = 0; i < u8.length; i++) { a = Math.imul(a ^ u8[i], 2654435761); b = Math.imul(b ^ u8[i], 1597334677); }
+function hash(u8) { const h = [0xdeadbeef, 0x41c6ce57]; mix(h, u8); return seal(h, u8.length); }     // cyrb53
+async function hashBlob(f) {              // stesso risultato, ma a pezzi: un gioco DS non sta comodo in memoria
+  const h = [0xdeadbeef, 0x41c6ce57], n = 4 << 20;
+  for (let i = 0; i < f.size; i += n) mix(h, new Uint8Array(await f.slice(i, i + n).arrayBuffer()));
+  return seal(h, f.size);
+}
+function mix(h, u8) { let [a, b] = h; for (let i = 0; i < u8.length; i++) { a = Math.imul(a ^ u8[i], 2654435761); b = Math.imul(b ^ u8[i], 1597334677); } h[0] = a; h[1] = b; }
+function seal([a, b], len) {
   a = Math.imul(a ^ a >>> 16, 2246822507) ^ Math.imul(b ^ b >>> 13, 3266489909);
   b = Math.imul(b ^ b >>> 16, 2246822507) ^ Math.imul(a ^ a >>> 13, 3266489909);
-  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36) + '-' + u8.length.toString(36);
+  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36) + '-' + len.toString(36);
 }
 function ask(text, yes, no = 'Annulla') {
   const d = $('ask'); d.querySelector('p').textContent = text; d.querySelector('.main').textContent = yes; d.querySelector('[value=no]').textContent = no;
@@ -54,19 +73,21 @@ function ask(text, yes, no = 'Annulla') {
 $('ask').querySelectorAll('button').forEach(b => { b.onclick = () => $('ask').close(b.value); });
 
 /* ---------- ROM: lettura file e zip ---------- */
-const isRom = n => /\.(gba|gbc|gb)$/i.test(n);
-async function unzip(u8) {
-  const v = new DataView(u8.buffer, u8.byteOffset, u8.length), out = [];
-  let e = u8.length - 22; while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
+const isRom = n => /\.(gba|gbc|gb|nds)$/i.test(n);
+async function unzip(f) {                 // legge solo l'indice e i giochi che servono
+  const part = async (a, b) => new Uint8Array(await f.slice(a, b).arrayBuffer()), view = u => new DataView(u.buffer), out = [];
+  const tail = await part(Math.max(0, f.size - 65558), f.size), tv = view(tail);
+  let e = tail.length - 22; while (e >= 0 && tv.getUint32(e, true) !== 0x06054b50) e--;
   if (e < 0) throw new Error('zip danneggiato');
-  let p = v.getUint32(e + 16, true);
-  for (let n = v.getUint16(e + 10, true); n--;) {
+  const at0 = tv.getUint32(e + 16, true), dir = await part(at0, at0 + tv.getUint32(e + 12, true)), v = view(dir);
+  let p = 0;
+  for (let n = tv.getUint16(e + 10, true); n--;) {
     const method = v.getUint16(p + 10, true), size = v.getUint32(p + 20, true), nl = v.getUint16(p + 28, true), at = v.getUint32(p + 42, true);
-    const name = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nl)).split('/').pop();
+    const name = new TextDecoder().decode(dir.subarray(p + 46, p + 46 + nl)).split('/').pop();
     if (isRom(name) && !name.startsWith('._')) {
-      const s = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true), raw = u8.slice(s, s + size);
+      const h = view(await part(at, at + 30)), s = at + 30 + h.getUint16(26, true) + h.getUint16(28, true), raw = f.slice(s, s + size);
       if (method !== 0 && method !== 8) throw new Error('zip con compressione non supportata');
-      out.push([name, method ? new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()) : raw]);
+      out.push([name, method ? await new Response(raw.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob() : raw]);
     }
     p += 46 + nl + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
   }
@@ -76,15 +97,18 @@ async function addFiles(files) {
   let last = null;
   for (const f of files) {
     try {
-      const u8 = new Uint8Array(await f.arrayBuffer());
-      const found = /\.zip$/i.test(f.name) ? await unzip(u8) : isRom(f.name) ? [[f.name, u8]] : [];
-      if (!found.length) { say(`“${f.name}” non contiene giochi .gb, .gbc o .gba.`, true); continue; }
-      for (const [name, data] of found) {
-        const id = hash(data), old = await get('roms', id);
-        last = old || { id, name: name.replace(/\.\w+$/, ''), ext: name.split('.').pop().toLowerCase(), data, played: Date.now(), t: Date.now() };
-        if (!old) { await put('roms', id, last); prefs.dead = prefs.dead.filter(x => x !== id); touchCloud(); }
+      if (f.size > 2e7) say(`Aggiungo “${f.name}”…`, true);
+      const found = /\.zip$/i.test(f.name) ? await unzip(f) : isRom(f.name) ? [[f.name, f]] : [];
+      if (!found.length) { say(`“${f.name}” non contiene giochi .gb, .gbc, .gba o .nds.`, true); continue; }
+      for (const [name, file] of found) {
+        const ext = name.split('.').pop().toLowerCase();
+        if (ext === 'nds' && new DataView(await file.slice(0, 512).arrayBuffer()).getUint32(0x84, true) !== 0x4000) throw new Error('non sembra un gioco Nintendo DS');
+        const id = await hashBlob(file), old = await get('meta', id);
+        last = old || { id, name: name.replace(/\.\w+$/, ''), ext, size: file.size, played: Date.now(), t: Date.now() };
+        // i giochi grandi restano file su disco (Blob), senza passare dalla memoria
+        if (!old) { await putRom({ ...last, data: file.size > 4e7 ? file.slice(0, file.size) : new Uint8Array(await file.arrayBuffer()) }); prefs.dead = prefs.dead.filter(x => x !== id); touchCloud(); }
       }
-    } catch (e) { fail(new Error(`${f.name}: ${e.message}`)); }
+    } catch (e) { fail(e?.name === 'QuotaExceededError' ? e : new Error(`${f.name}: ${e.message}`)); }
   }
   await shelf();
   navigator.storage?.persist?.().catch(() => {});   // chiede al browser di non cancellare i giochi
@@ -97,7 +121,7 @@ async function boot(r, stateSlot) {
   try {
     if (game) await leave();
     say('Preparo la console…', true);
-    await Emu.preload(n => say(`Preparo la console: ${(n / 1048576).toFixed(1)} di ${(Emu.bytes / 1048576).toFixed(1)} MB`, true));
+    await Emu.preload(r.ext, n => say(`Preparo la console: ${(n / 1048576).toFixed(1)} di ${(Emu.bytes(r.ext) / 1048576).toFixed(1)} MB`, true));
     $('lcd').querySelector('canvas')?.remove();
     $('poster').hidden = $('off').hidden = true;
     const canvas = el('canvas', { id: 'canvas', tabIndex: -1 });
@@ -105,13 +129,14 @@ async function boot(r, stateSlot) {
     rom = r; fit();
     await freshen();                          // prende i salvataggi più recenti dal Drive
     const save = (await get('saves', r.id))?.data;
-    game = await Emu.Game.start({ rom: r.data, ext: r.ext, save, canvas, volume: prefs.vol / 100,
-      options: { mgba_sgb_borders: 'OFF', mgba_gb_colors: prefs.gbpal, mgba_color_correction: prefs.cc } });
+    if (r.ext === 'nds') say('Leggo il gioco…', true);
+    game = await Emu.Game.start({ rom: r.data || await romData(r.id), ext: r.ext, save, canvas, volume: prefs.vol / 100,
+      options: r.ext === 'nds' ? { melonds_touch_mode: 'Touch', melonds_boot_directly: 'enabled', melonds_language: 'Italian', melonds_screen_layout: dsLayout } : { mgba_sgb_borders: 'OFF', mgba_gb_colors: prefs.gbpal, mgba_color_correction: prefs.cc } });
     savedHash = save ? hash(save) : '';
     setPaused(false); base = 1; boost = false; applySpeed(); ui(true);
     $('now').textContent = r.name;
     r.played = Date.now();
-    if (!r.demo) await put('roms', r.id, r);
+    if (!r.demo) await put('meta', r.id, cardOf(r));
     say(`${r.name} è in funzione.`);
     if (phone) fill(true);
     canvas.focus({ preventScroll: true });
@@ -123,7 +148,7 @@ async function boot(r, stateSlot) {
   } catch (e) {
     game?.stop(); game = null; rom = null; ui(false);
     $('lcd').querySelector('canvas')?.remove(); $('poster').src = 'demo/lucciole.png'; $('poster').hidden = $('off').hidden = false; $('now').textContent = 'Spenta';
-    fill(false); fail(e);
+    fill(false); fit(); fail(e);
   } finally { busy = false; }
   shelf(); slots();
 }
@@ -133,7 +158,7 @@ async function resume(r) {
   const st = await get('states', r.id + ':0'), sv = await get('saves', r.id);
   const slot = st && !(sv?.t > st.t) ? 0 : undefined;
   if (r.demo) return demo(slot);
-  const full = await get('roms', r.id); if (full) await boot(full, slot);
+  const full = await get('meta', r.id); if (full) await boot(full, slot);
 }
 async function demo(slot) {
   try {
@@ -143,6 +168,7 @@ async function demo(slot) {
   } catch (e) { fail(e); }
 }
 async function leave() {
+  if (isDs() && game && !paused) await new Promise(ok => setTimeout(ok, 700));   // melonDS scrive il salvataggio con un attimo di ritardo
   await persist();
   if (game) { await saveState(0, true); game.stop(); game = null; }
 }
@@ -161,6 +187,7 @@ addEventListener('pagehide', () => { persist().catch(() => {}); });
 function ui(on) {
   for (const i of ['pause', 'rew', 'ff', 'save', 'load', 'reset', 'full', 'exp', 'imp']) $(i).disabled = !on;
   $('unit').classList.toggle('live', on);
+  if (isDs()) $('rew').disabled = true;         // gli stati DS sono troppo grandi per riavvolgere
 }
 // In pausa l'ultimo fotogramma resta come immagine: copre il canvas e fa da anteprima agli stati.
 let still = null;
@@ -185,7 +212,7 @@ function applySpeed() {
 }
 function fast(on) { boost = on; applySpeed(); }
 function chooseSpeed(v) { base = v; if (v > 1) { prefs.fast = v; keep(); } applySpeed(); }
-function rewind(on) { if (!game) return; game.rewind(on); $('rew').classList.toggle('on', on); $('qrew').classList.toggle('on', on); }
+function rewind(on) { if (!game || isDs()) return; game.rewind(on); $('rew').classList.toggle('on', on); $('qrew').classList.toggle('on', on); }
 
 /* ---------- stati ---------- */
 const SLOT = ['Automatico', 'Stato 1', 'Stato 2', 'Stato 3'];
@@ -195,7 +222,7 @@ async function saveState(n, quiet) {
   const key = rom.id + ':' + n, r = rom, data = game.getState();
   const pic = paused ? still : document.hidden ? null : await game.shot();
   await put('states', key, { data, pic: pic || (await get('states', key))?.pic, t: Date.now() });
-  if (pic && !r.demo) { r.pic = pic; await put('roms', r.id, r); }
+  if (pic && !r.demo) { r.pic = pic; await put('meta', r.id, cardOf(r)); }
   touchCloud();
   if (!quiet) { say(`${SLOT[n]} salvato.`); slot = n || slot; }
   slots(); shelf();
@@ -209,9 +236,9 @@ async function loadState(n) {
 }
 const urls = { shelf: [], slots: [] };
 const fresh = k => { urls[k].forEach(URL.revokeObjectURL); urls[k] = []; };
-function pic(k, blob, text) {
+function pic(k, blob, text, ds) {             // ds: l'immagine ha due schermi, si mostra quello sopra
   const d = el('span', { className: 'pic' }); d.style.display = 'grid';
-  if (blob) { const u = URL.createObjectURL(blob); urls[k].push(u); d.style.backgroundImage = `url(${u})`; } else d.textContent = text;
+  if (blob) { const u = URL.createObjectURL(blob); urls[k].push(u); d.style.backgroundImage = `url(${u})`; d.style.backgroundPosition = ds ? '0 0' : ''; } else d.textContent = text;
   return d;
 }
 async function slots() {
@@ -222,23 +249,23 @@ async function slots() {
     const row = el('div', { className: 'row' });
     if (n) row.append(el('button', { textContent: 'Salva', disabled: !game, ariaLabel: 'Salva in ' + SLOT[n], onclick: () => saveState(n).catch(fail) }));
     row.append(el('button', { textContent: 'Carica', disabled: !s || !game, ariaLabel: 'Carica ' + SLOT[n], onclick: () => loadState(n).catch(fail) }));
-    return el('div', { className: 'slot' }, pic('slots', s?.pic, s ? 'Senza immagine' : 'Vuoto'), el('b', { textContent: SLOT[n] }),
+    return el('div', { className: 'slot' }, pic('slots', s?.pic, s ? 'Senza immagine' : 'Vuoto', isDs()), el('b', { textContent: SLOT[n] }),
       el('small', { textContent: s ? new Date(s.t).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) : 'Nessuno stato' }), row);
   }));
 }
 const DEMO = { id: 'demo-lucciole', name: 'Lucciole', ext: 'gba', demo: true };
 let next = DEMO;
-const SYS = { gba: 'Game Boy Advance', gbc: 'Game Boy Color', gb: 'Game Boy' };
+const SYS = { gba: 'Game Boy Advance', gbc: 'Game Boy Color', gb: 'Game Boy', nds: 'Nintendo DS' };
 async function shelf() {
-  const list = (await all('roms')).sort((a, b) => b.played - a.played);
+  const list = (await all('meta')).sort((a, b) => b.played - a.played);
   fresh('shelf');
   const autos = new Set((await keysOf('states')).filter(k => k.endsWith(':0')).map(k => k.slice(0, -2)));
   const items = [...list, DEMO], pick = f => () => { $('lib').close(); f(); };
   const card = r => {
-    const p = pic('shelf', r.pic, r.ext.toUpperCase()), here = rom?.id === r.id && !!game;
+    const p = pic('shelf', r.pic, r.ext === 'nds' ? 'DS' : r.ext.toUpperCase(), r.ext === 'nds'), here = rom?.id === r.id && !!game;
     if (r.demo) { p.textContent = ''; p.style.backgroundImage = 'url(demo/lucciole.png)'; }
     const c = el('div', { className: 'cart' }, el('button', { onclick: pick(() => r.demo ? demo() : boot(r)), ariaLabel: 'Gioca a ' + r.name }, p, el('strong', { textContent: r.name })),
-      el('small', { textContent: SYS[r.ext] + (here ? ', in gioco' : '') }));
+      el('small', { textContent: SYS[r.ext] + (r.size > 2e7 ? ', ' + Math.round(r.size / 1048576) + ' MB' : '') + (here ? ', in gioco' : '') }));
     if (autos.has(r.id) && !here) c.append(el('button', { className: 'go', textContent: 'Continua', ariaLabel: 'Continua ' + r.name, onclick: pick(() => resume(r).catch(fail)) }));
     if (!r.demo && !here) c.append(el('br'), el('button', { className: 'del', textContent: 'Elimina', ariaLabel: 'Elimina ' + r.name, onclick: () => remove(r).catch(fail) }));
     return c;
@@ -253,7 +280,7 @@ async function shelf() {
 async function remove(r) {
   if (rom?.id === r.id && game) return say('Prima avvia un altro gioco, poi elimina questo.');
   if (!await ask(`Eliminare “${r.name}” con i suoi salvataggi e stati? Non si può annullare.`, 'Elimina')) return;
-  await del('roms', r.id); await del('saves', r.id);
+  await del('roms', r.id); await del('meta', r.id); await del('saves', r.id);
   for (let n = 0; n < 4; n++) await del('states', r.id + ':' + n);
   for (const k of Object.keys(prefs.base)) if (k.includes(r.id)) delete prefs.base[k];
   if (prefs.owner) { prefs.dead.push(r.id); touchCloud(); } keep();
@@ -278,7 +305,8 @@ $('savfile').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f || !game || busy) return;
   if (!await ask(`Sostituire il salvataggio di “${rom.name}” con “${f.name}”? Il gioco si riavvia.`, 'Sostituisci')) return;
   try {
-    const r = rom, d = new Uint8Array(await f.arrayBuffer());
+    const r = rom; let d = new Uint8Array(await f.arrayBuffer());
+    if (new TextDecoder('latin1').decode(d.subarray(-16)) === '|-DESMUME SAVE-|') d = d.slice(0, -122);   // .dsv di DeSmuME: salvataggio più una coda
     game.stop(); game = null;                 // senza persist: il vecchio salvataggio va rimpiazzato
     await put('saves', r.id, { data: d, t: Date.now() }); await boot(r); say('Salvataggio importato.');
   } catch (x) { fail(x); }
@@ -311,13 +339,17 @@ async function runSync() {
     if (prefs.dead.length) { const dead = [...prefs.dead]; await Cloud.forget(n => dead.includes(split(n)[1].split(':')[0])); prefs.dead = prefs.dead.filter(x => !dead.includes(x)); keep(); }
     const local = new Map();
     for (const s of prefs.cloudRoms ? ['saves', 'states', 'roms'] : ['saves', 'states'])
-      for (const k of await keysOf(s)) local.set(s + '/' + k, (await get(s, k))?.t || 0);
-    const title = async id => id === 'demo-lucciole' ? 'Lucciole' : (await get('roms', id))?.name || 'un gioco';
+      for (const k of await keysOf(s)) local.set(s + '/' + k, (await get(s === 'roms' ? 'meta' : s, k))?.t || 0);
+    const title = async id => id === 'demo-lucciole' ? 'Lucciole' : (await get('meta', id))?.name || 'un gioco';
     const when = t => new Date(t).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' });
     const wait = await Cloud.sync({
       local, base: prefs.base, saveBase: keep,
-      read: n => get(...split(n)),
-      write: async (n, rec) => { const [s, k] = split(n); await put(s, k, rec); },
+      read: async n => {
+        const [s, k] = split(n); if (s !== 'roms') return get(s, k);
+        const m = await get('meta', k), d = (await get(s, k))?.data; if (!m || !d) return;
+        cloudUi(`Copio “${m.name}” sul Drive (${Math.max(1, Math.round(m.size / 1048576))} MB)…`); return { ...m, data: d };
+      },
+      write: async (n, rec) => { const [s, k] = split(n); if (s === 'roms') await putRom({ ...rec, id: k }); else await put(s, k, { ...rec, data: rec.data instanceof Blob ? new Uint8Array(await rec.data.arrayBuffer()) : rec.data }); },
       want: n => prefs.cloudRoms || !n.startsWith('roms/'),
       // la partita accesa non si sostituisce mentre si gioca: si decide alla prossima accensione
       locked: n => !!game && !!rom && split(n)[1].split(':')[0] === rom.id,
@@ -339,8 +371,7 @@ async function runSync() {
 async function freshen() {
   if (!Cloud.on || !prefs.owner) return;
   say('Controllo i salvataggi sul Drive…', true);
-  if (syncing) await syncing;
-  const s = cloudSync(); await Promise.race([s, new Promise(r => setTimeout(r, 8e3))]);
+  const s = (async () => { if (syncing) await syncing; await cloudSync(); })(); await Promise.race([s, new Promise(r => setTimeout(r, 8e3))]);
   while ($('ask').open) await new Promise(r => setTimeout(r, 200));
 }
 $('gin').onclick = async () => {
@@ -365,6 +396,7 @@ const src = { touch: new Set(), key: new Set(), pad: new Set() };
 let down = new Set();
 function sync() {
   const now = new Set([...src.touch, ...src.key, ...src.pad]);
+  if (!isDs()) { now.delete('x'); now.delete('y'); }
   for (const b of Emu.BTN) if (now.has(b) !== down.has(b)) game?.press(b, now.has(b));
   down = now;
   document.querySelectorAll('[data-b]').forEach(e => e.classList.toggle('on', now.has(e.dataset.b)));
@@ -408,6 +440,13 @@ document.addEventListener('selectstart', e => {
   const t = e.target.nodeType === 1 ? e.target : e.target.parentElement;
   if ((document.body.classList.contains('fill') || t?.closest('#unit')) && !t?.closest('input,textarea')) e.preventDefault();
 });
+/* melonDS guarda solo il primo dito, anche se è sulla croce: al canvas si passano solo le dita che lo toccano. */
+for (const t of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) $('lcd').addEventListener(t, e => {
+  if (!e.isTrusted || !isDs() || e.target.id !== 'canvas' || e.touches.length === e.targetTouches.length) return;
+  e.stopImmediatePropagation(); if (e.cancelable) e.preventDefault();
+  const mine = [...e.targetTouches];
+  e.target.dispatchEvent(new TouchEvent(t, { touches: mine, targetTouches: mine, changedTouches: [...e.changedTouches].filter(x => x.target === e.target), bubbles: false, cancelable: true }));
+}, { capture: true, passive: false });
 // iPhone sblocca l'audio solo quando il dito si solleva (touchend/click), non quando si appoggia.
 // Lo stato può essere anche "interrupted", dopo una chiamata o il blocco schermo.
 function wake() { if (game && !paused) hush(true); const a = game?.audio; if (a && a.state !== 'running' && a.state !== 'closed') a.resume().catch(() => {}); }
@@ -462,14 +501,14 @@ addEventListener('keyup', e => {
 }, true);
 addEventListener('blur', release);
 
-const GP = { 0: 'b', 1: 'a', 2: 'b', 3: 'a', 4: 'l', 5: 'r', 8: 'select', 9: 'start', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
+const GP = { 0: 'b', 1: 'a', 2: 'y', 3: 'x', 4: 'l', 5: 'r', 8: 'select', 9: 'start', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
 let gpFast = false, gpRew = false;
 function pollPads() {
   let pads = []; try { pads = [...navigator.getGamepads()].filter(Boolean); } catch {}
   if (pads.length || src.pad.size) {
     const s = new Set(); let f = false, w = false;
     for (const p of pads) {
-      p.buttons.forEach((b, i) => { if (b.pressed && GP[i]) s.add(GP[i]); });
+      p.buttons.forEach((b, i) => { if (b.pressed && GP[i]) s.add(isDs() ? GP[i] : { x: 'a', y: 'b' }[GP[i]] || GP[i]); });
       f ||= !!p.buttons[7]?.pressed; w ||= !!p.buttons[6]?.pressed;
       const [x = 0, y = 0] = p.axes; if (x < -.45) s.add('left'); if (x > .45) s.add('right'); if (y < -.45) s.add('up'); if (y > .45) s.add('down');
     }
@@ -585,13 +624,24 @@ addEventListener('dragover', e => e.preventDefault());
 addEventListener('drop', e => { e.preventDefault(); depth = 0; $('drop').hidden = true; if (e.dataTransfer.files.length) addFiles([...e.dataTransfer.files]).catch(fail); });
 
 /* ---------- schermo: multipli interi di pixel, quando ci stanno ---------- */
+let dsLayout = 'Top/Bottom';
 function fit() {
-  const gb = rom && rom.ext !== 'gba', w = gb ? 160 : 240, h = gb ? 144 : 160, full = filled();
+  const ds = isDs(); $('unit').classList.toggle('ds', ds);
+  const gb = rom && rom.ext !== 'gba'; let w = ds ? 256 : gb ? 160 : 240, h = ds ? 384 : gb ? 144 : 160; const full = filled();
   const tall = innerWidth <= innerHeight && (full || innerWidth <= 860), low = innerHeight <= 520, dpr = devicePixelRatio || 1, box = $('unit').clientWidth;
   const cs = getComputedStyle($('unit')), pt = parseFloat(cs.paddingTop), pb = parseFloat(cs.paddingBottom);
+  if (ds && full && tall) return size(Math.min((innerWidth - 112) / 256, (innerHeight - pt - pb - $('pad').offsetHeight - 84) / 384), 256, 384, dpr);
   const aw = full ? (tall ? innerWidth : box - 2 * Math.max(146, innerWidth * .16) - 34) : tall ? box - 52 : box - 2 * Math.max(150, innerWidth * .17);
   const ah = full ? (tall ? innerHeight * .5 - pt : innerHeight - pt - pb - (low ? 0 : 40)) : tall ? Math.max(240, innerHeight * .55) : Math.max(300, innerHeight * .68);
-  let k = Math.min(aw / w, ah / h); const snap = Math.floor(k * dpr) / dpr; if (snap > k * (full && phone ? .97 : .86)) k = snap;
+  // in orizzontale gli schermi DS stanno uno sopra l'altro o affiancati: vince la disposizione più grande
+  const side = ds && full && Math.min(aw / 512, ah / 192) > Math.min(aw / 256, ah / 384);
+  if (side) { w = 512; h = 192; }
+  size(Math.min(aw / w, ah / h), w, h, dpr);
+}
+function size(k, w, h, dpr) {
+  const full = filled(), lay = w === 512 ? 'Left/Right' : 'Top/Bottom';
+  if (lay !== dsLayout) { dsLayout = lay; if (isDs()) game?.option('melonds_screen_layout', lay); }
+  const snap = Math.floor(k * dpr) / dpr; if (snap > k * (full && phone ? .97 : .86)) k = snap;
   $('lcd').style.setProperty('--w', w * k + 'px'); $('lcd').style.setProperty('--h', h * k + 'px'); $('lcd').style.setProperty('--px', k + 'px');
 }
 new ResizeObserver(() => fit()).observe($('unit')); addEventListener('resize', fit);
@@ -611,7 +661,7 @@ function drawShells() {
     const b = el('button', { ariaLabel: 'Scocca ' + s, title: s, ariaPressed: String(s === prefs.shell), onclick: () => { prefs.shell = s; keep(); drawShells(); } }); b.dataset.shell = s; return b; }));
 }
 for (const [id, k, opt] of [['gbpal', 'gbpal', 'mgba_gb_colors'], ['cc', 'cc', 'mgba_color_correction']]) {
-  $(id).value = prefs[k]; $(id).onchange = e => { prefs[k] = e.target.value; keep(); game?.option(opt, prefs[k]); };
+  $(id).value = prefs[k]; $(id).onchange = e => { prefs[k] = e.target.value; keep(); if (!isDs()) game?.option(opt, prefs[k]); };
 }
 $('lcdgrid').checked = prefs.grid; $('grid').hidden = !prefs.grid;
 $('lcdgrid').onchange = e => { prefs.grid = e.target.checked; $('grid').hidden = !prefs.grid; keep(); };

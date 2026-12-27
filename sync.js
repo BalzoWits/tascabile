@@ -65,13 +65,20 @@ const Cloud = (() => {
   const logout = () => remember(null);
   const who = async () => (await (await call(API + 'about?fields=user(displayName,permissionId,emailAddress)')).json()).user;
 
-  /* formato: [lunghezza testata u32][testata JSON][immagine][dati], tutto in gzip */
+  /* formato: [lunghezza testata u32][testata JSON][immagine][dati], tutto in gzip.
+     Sopra i 40 MB (giochi DS) senza gzip e a pezzi dal disco, per non riempire la memoria. */
   const pipe = (b, s) => new Response(b.stream().pipeThrough(s)).arrayBuffer();
   async function pack(rec) {
     const { data, pic, ...meta } = rec, h = new TextEncoder().encode(JSON.stringify({ ...meta, pic: pic?.size || 0 }));
-    return new Blob([await pipe(new Blob([new Uint32Array([h.length]), h, ...(pic ? [pic] : []), data]), new CompressionStream('gzip'))]);
+    const all = new Blob([new Uint32Array([h.length]), h, ...(pic ? [pic] : []), data]);
+    return all.size > 4e7 ? all : new Blob([await pipe(all, new CompressionStream('gzip'))]);
   }
   async function unpack(blob) {
+    const head = new DataView(await blob.slice(0, 4).arrayBuffer());
+    if (head.getUint16(0) !== 0x1f8b) {
+      const n = head.getUint32(0, true), { pic, ...meta } = JSON.parse(await blob.slice(4, 4 + n).text()), at = 4 + n;
+      return { ...meta, data: blob.slice(at + pic), ...(pic ? { pic: blob.slice(at, at + pic, 'image/png') } : {}) };
+    }
     const b = await pipe(blob, new DecompressionStream('gzip')), n = new DataView(b).getUint32(0, true);
     const { pic, ...meta } = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), at = 4 + n;
     return { ...meta, data: new Uint8Array(b.slice(at + pic)), ...(pic ? { pic: new Blob([b.slice(at, at + pic)], { type: 'image/png' }) } : {}) };

@@ -145,3 +145,19 @@ body.fill{overflow:hidden;position:fixed;inset:0}
 #ver{display:block;margin-top:12px;text-align:center;font-size:13px}#speed button{touch-action:none}
 #menu{touch-action:none}
 #unit,#unit *,.fill,.fill *,#bar button,#speed *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+
+/* Nintendo DS: due schermi e quattro tasti a rombo */
+.xy,.ds #qrew{display:none}.ds .xy{display:block}
+.ds #ab{position:relative;display:block;transform:none;width:calc(var(--u)*2.1);height:calc(var(--u)*2.1)}
+.ds #ab button{position:absolute;width:calc(var(--u)*.76);height:calc(var(--u)*.76);min-height:0;font-size:19px;box-shadow:0 4px 0 #0007,0 0 0 3px var(--lo)}
+.ds #ab [data-b=x]{top:0;left:calc(var(--u)*.67)}.ds #ab [data-b=b]{bottom:0;left:calc(var(--u)*.67)}.ds #ab [data-b=y]{left:0;top:calc(var(--u)*.67)}.ds #ab [data-b=a]{right:0;top:calc(var(--u)*.67)}
+.ds #lcd canvas{touch-action:none}.ds #poster{object-fit:contain}
+.fill .ds #bezel p{display:none}
+@media(max-aspect-ratio:1/1){
+ .fill #unit.ds{--u:min(19.5vw,11.2vh,100px);grid-template:"sl bezel sr" minmax(0,1fr) "se bezel st" minmax(0,1fr) "quick quick quick" 44px "padd padd padd" auto/minmax(0,1fr) auto minmax(0,1fr);gap:8px 6px}
+ .fill .ds #bezel{align-self:start;margin:0;padding:0;border-radius:0 0 8px 8px;background:none}
+ .fill .ds #ss{display:contents}
+ .fill .ds .sh,.fill .ds #ss [data-b]{width:100%;min-width:0;height:auto;max-height:130px;align-self:center;justify-self:stretch;height:100%;padding:0;border-radius:14px!important;transform:none;writing-mode:vertical-rl;text-align:center;font-size:14px;display:grid;place-content:center}
+ .fill .ds #ss [data-b=select]{grid-area:se}.fill .ds #ss [data-b=start]{grid-area:st}
+ .fill .ds #menu{grid-area:quick;justify-self:center;margin-right:110px;min-height:44px}.fill .ds #quick{grid-area:quick;justify-self:center;margin-left:110px}.fill .ds #quick button{min-width:92px}
+}

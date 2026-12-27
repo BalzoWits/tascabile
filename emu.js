@@ -1,13 +1,12 @@
-/* Emu: involucro minimo intorno al core mGBA (RetroArch compilato in WebAssembly).
+/* Emu: involucro minimo intorno ai core mGBA e melonDS (RetroArch compilato in WebAssembly).
    Ogni partita crea un'istanza nuova del core con il proprio canvas. */
 const Emu = (() => {
-  // Una pagina può scegliere un altro core definendo EMU_OPTS prima di questo file (vedi prova-ds.html).
-  const OPT = { core: 'mgba_libretro', bytes: 4593251, dir: 'mGBA', rewind: true, ...window.EMU_OPTS };
-  const CORE = 'core/' + OPT.core;
+  // Un core per famiglia di console. sav: estensione del file in cui il core tiene il salvataggio.
+  const MGBA = { core: 'mgba_libretro', bytes: 4593251, dir: 'mGBA', sav: 'srm', rewind: true };
+  const CORES = { gb: MGBA, gbc: MGBA, gba: MGBA, nds: { core: 'melonds_libretro', bytes: 5312467, dir: 'melonDS', sav: 'sav', rewind: false } };
   const BTN = { b: 0, y: 1, select: 2, start: 3, up: 4, down: 5, left: 6, right: 7, a: 8, x: 9, l: 10, r: 11 };
-  let wasm, scriptReady;
 
-  const CFG = `autosave_interval = 0
+  const CFG = C => `autosave_interval = 0
 screenshot_directory = "/"
 block_sram_overwrite = false
 video_gpu_screenshot = false
@@ -17,7 +16,7 @@ video_smooth = false
 aspect_ratio_index = "24"
 video_font_enable = false
 fastforward_ratio = 3.0
-rewind_enable = ${OPT.rewind}
+rewind_enable = ${C.rewind}
 rewind_granularity = 2
 savefile_directory = "/data/saves"
 `;
@@ -29,30 +28,40 @@ savefile_directory = "/data/saves"
   }
 
   // Scarica il core una sola volta, segnalando i byte ricevuti.
-  async function preload(onBytes = () => {}) {
-    scriptReady ??= new Promise((ok, no) => {
-      const s = document.createElement('script');
-      s.src = CORE + '.js'; s.onload = ok;
-      s.onerror = () => { scriptReady = null; no(new Error('Core non raggiungibile')); };
-      document.head.append(s);
-    });
-    if (!wasm) {
-      const res = await fetch(CORE + '.wasm');
-      if (!res.ok) throw new Error('Core non raggiungibile (' + res.status + ')');
-      const rd = res.body.getReader(), parts = []; let n = 0;
+  async function preload(ext, onBytes = () => {}) {
+    const C = CORES[ext], ask = async f => { const r = await fetch('core/' + C.core + f); if (!r.ok) throw new Error('Core non raggiungibile (' + r.status + ')'); return r; };
+    C.js ??= await (await ask('.js')).text();
+    if (!C.wasm) {
+      const rd = (await ask('.wasm')).body.getReader(), parts = []; let n = 0;
       for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); onBytes(n += value.length); }
-      wasm = await new Blob(parts).arrayBuffer();
+      C.wasm = await new Blob(parts).arrayBuffer();
     }
-    await scriptReady;
+    return C;
+  }
+
+  /* Il core non prevede di essere spento: lascia timer e ascoltatori che terrebbero in memoria la partita
+     chiusa (centinaia di MB con un gioco DS). Ogni partita riceve timer suoi e registra gli ascoltatori
+     passando da qui, così stop() può togliere tutto. */
+  function sandbox(C) {
+    const live = new Set(), heard = [], P = EventTarget.prototype, ADD = Symbol('ascolta'); let off = false;
+    P[ADD] = function (t, f, o) { if (off) return; heard.push([this, t, f, o]); this.addEventListener(t, f, o); };
+    const timer = (set, once) => (f, ms, ...a) => { if (off) return 0; const id = set(once ? () => { live.delete(id); f(...a); } : () => f(...a), ms); live.add(id); return id; };
+    const clear = id => { live.delete(id); clearTimeout(id); };
+    const runtime = new Function('setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'requestAnimationFrame', 'ADD', C.js.replaceAll('.addEventListener(', '[ADD](') + '\n;return EJS_Runtime;')(
+      timer((f, ms) => setTimeout(f, ms), true), timer((f, ms) => setInterval(f, ms), false), clear, clear, f => off ? 0 : requestAnimationFrame(t => { if (!off) f(t); }), ADD);
+    return {
+      runtime,
+      end() { off = true; live.forEach(clearTimeout); live.clear(); delete P[ADD]; for (const [e, t, f, o] of heard) e.removeEventListener(t, f, o); heard.length = 0; },
+    };
   }
 
   class Game {
     static async start({ rom, ext, save, options, canvas, volume = 1 }) {
-      await preload();
-      const g = new Game();
+      const C = await preload(ext), box = sandbox(C), g = new Game();
+      g.core = C; g.box = box;
       g.log = []; g.slow = 0; g.nextAt = 0;
-      const M = g.M = await EJS_Runtime({
-        noInitialRun: true, preMainLoop: () => g.due(), wasmBinary: wasm, canvas, parent: canvas.parentElement,
+      const M = g.M = await box.runtime({
+        noInitialRun: true, preMainLoop: () => g.due(), wasmBinary: C.wasm, canvas, parent: canvas.parentElement,
         arguments: [], preRun: [], postRun: [], callbacks: {}, totalDependencies: 0,
         print: m => g.log.push(m), printErr: m => g.log.push(m),
         locateFile: f => 'core/' + f, getSavExt: () => '.srm',
@@ -68,11 +77,11 @@ savefile_directory = "/data/saves"
         ffRatio: c('set_ff_ratio', 'null', ['number']), 
         frames: c('get_current_frame_count', 'number', []), kbd: c('ejs_set_keyboard_enabled', 'null', ['number']),
       };
-      put(M.FS, '/home/web_user/.config/retroarch/retroarch.cfg', CFG);
+      put(M.FS, '/home/web_user/.config/retroarch/retroarch.cfg', CFG(C));
       M.callbacks.setupCoreSettingFile = p => put(M.FS, p, Object.entries(options).map(([k, v]) => `${k} = "${v}"\n`).join(''));
-      put(M.FS, '/data/saves/' + OPT.dir + '/.dir', '');         // la cartella deve esistere, o il core salva altrove
-      if (save) put(M.FS, '/data/saves/' + OPT.dir + '/game.srm', save);
-      if (OPT.bigRom) M.FS.writeFile('/game.' + ext, rom, { canOwn: true }); else put(M.FS, '/game.' + ext, rom);   // canOwn: niente seconda copia in memoria
+      put(M.FS, '/data/saves/' + C.dir + '/.dir', '');         // la cartella deve esistere, o il core salva altrove
+      if (save) put(M.FS, '/data/saves/' + C.dir + '/game.' + C.sav, save);
+      if (rom.length > 4e7) M.FS.writeFile('/game.' + ext, rom, { canOwn: true }); else put(M.FS, '/game.' + ext, rom);   // canOwn: niente seconda copia in memoria
       M.callMain(['/game.' + ext]);
       M.resumeMainLoop();
       g.f.kbd(0);
@@ -104,7 +113,7 @@ savefile_directory = "/data/saves"
       if (now + 2 < this.nextAt) return false;
       this.nextAt = Math.max(this.nextAt + step, now); return true;
     }
-    rewind(on) { this.f.rew(on ? 1 : 0); }
+    rewind(on) { if (this.core.rewind) this.f.rew(on ? 1 : 0); }
     restart() { this.f.restart(); }
     option(k, v) { this.f.set(k, v); }
     volume(v) { this.M.AL?.currentCtx?.sources.forEach(s => { s.gain.gain.value = v; }); }
@@ -117,8 +126,8 @@ savefile_directory = "/data/saves"
     setState(data) { this.M.FS.writeFile('/game.state', data); this.f.loadState('game.state', 0); }
     getSave() {
       this.f.flush();
-      const p = this.f.savePath();
-      return p && this.M.FS.analyzePath(p).exists ? this.M.FS.readFile(p) : null;
+      const p = '/data/saves/' + this.core.dir + '/game.' + this.core.sav;
+      return this.M.FS.analyzePath(p).exists ? this.M.FS.readFile(p) : null;
     }
     async shot() {
       const p = '/screenshot.png', FS = this.M.FS;
@@ -134,8 +143,8 @@ savefile_directory = "/data/saves"
       clearTimeout(this.spd);
       try { this.M.pauseMainLoop(); } catch {}
       try { this.audio?.close(); } catch {}
-      this.M = this.f = null;
+      this.box.end(); this.M = this.f = this.box = null;
     }
   }
-  return { preload, Game, BTN: Object.keys(BTN), get bytes() { return OPT.bytes; } };
+  return { preload, Game, BTN: Object.keys(BTN), bytes: ext => CORES[ext].bytes };
 })();

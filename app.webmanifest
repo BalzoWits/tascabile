@@ -1,7 +1,7 @@
 {
  "name": "Tascabile",
  "short_name": "Tascabile",
- "description": "Emulatore Game Boy, Color e Advance",
+ "description": "Emulatore Game Boy, Color, Advance e Nintendo DS",
  "lang": "it",
  "start_url": "./",
  "scope": "./",

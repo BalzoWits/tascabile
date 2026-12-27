@@ -22,13 +22,12 @@ I dati vanno nella cartella riservata all'app del Google Drive di ciascun utente
 - Eliminare un gioco lo toglie da questo browser e dal Drive. Un altro dispositivo che ne ha ancora copia la ricaricherà.
 
 ## File
-`index.html`, `style.css`, `app.js` interfaccia · `emu.js` avvio del core · `sync.js` Google Drive · `core/` mGBA in WebAssembly · `demo-src/` sorgente C del gioco Lucciole (`build.sh`, CC0)
+`index.html`, `style.css`, `app.js` interfaccia · `emu.js` avvio del core · `sync.js` Google Drive · `core/` mGBA e melonDS in WebAssembly · `demo-src/` sorgente C del gioco Lucciole (`build.sh`, CC0)
 
 ## Licenze
 mGBA: MPL 2.0. Frontend RetroArch nel core: GPL 3. Core tratto da `@emulatorjs/core-mgba` 4.2.3; sorgenti: https://github.com/EmulatorJS/mgba, https://github.com/EmulatorJS/RetroArch, https://github.com/EmulatorJS/build.
 
-## Prova Nintendo DS
+## Nintendo DS
 
-`prova-ds.html` è una pagina separata per misurare la velocità dei giochi DS sul telefono. Non salva nulla.
-Usa il core melonDS (`core/melonds_libretro.*`, dal pacchetto npm `@emulatorjs/core-melonds` 4.2.3, GPL 3: testo in `core/LICENSE-melonDS.txt`, sorgenti in https://github.com/EmulatorJS/melonDS).
-`demo/prova.nds` è una ROM originale: sorgenti in `demo-src/ds/`.
+I giochi `.nds` usano il core melonDS (`core/melonds_libretro.*`, dal pacchetto npm `@emulatorjs/core-melonds` 4.2.3, GPL 3: testo in `core/LICENSE-melonDS.txt`, sorgenti in https://github.com/EmulatorJS/melonDS). Si scarica al primo gioco DS. Niente riavvolgimento.
+`demo-src/ds/` contiene una piccola ROM originale per le prove (`build.sh`).
