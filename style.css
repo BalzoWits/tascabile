@@ -138,3 +138,7 @@ body.fill{overflow:hidden;position:fixed;inset:0}
 @media(min-aspect-ratio:1/1) and (max-height:520px){.fill #bezel p{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .fill #msg:not(:empty){position:fixed;z-index:6;top:calc(env(safe-area-inset-top,0px) + 10px);left:50%;transform:translateX(-50%);margin:0;max-width:88vw;width:max-content;background:#15121de6;color:#fff;border-radius:12px;padding:8px 14px;font-size:15px;pointer-events:none}
+#speed{position:fixed;z-index:7;width:min(320px,94vw);background:var(--card);color:var(--ink);border-radius:18px;padding:14px;box-shadow:0 10px 30px #0008}
+#speed div{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0}#speed button{background:var(--bg);padding:0;min-height:48px;font-weight:700}
+#speed button[aria-pressed=true]{background:var(--hot);color:#fff}#speed small{display:block;font-size:14px;line-height:1.35}
+#quick b{color:#fff;font-size:15px}

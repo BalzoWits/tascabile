@@ -28,8 +28,8 @@ const all = async s => await dbp ? tx(s, 'readonly', o => o.getAll()) : [...mem[
 const KEYS = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', a: 'KeyX', b: 'KeyZ', l: 'KeyA', r: 'KeyS',
   start: 'Enter', select: 'Backspace', ff: 'Space', rew: 'KeyR', pause: 'KeyP', save: 'Digit1', load: 'Digit2' };
 const LABEL = { up: 'Su', down: 'Giù', left: 'Sinistra', right: 'Destra', a: 'A', b: 'B', l: 'L', r: 'R', start: 'Start', select: 'Select',
-  ff: 'Veloce', rew: 'Riavvolgi', pause: 'Pausa', save: 'Salva stato', load: 'Carica stato' };
-const prefs = { keys: { ...KEYS }, vol: 70, shell: 'viola', gbpal: 'Grayscale', cc: 'OFF', grid: false, cloudRoms: false, last: '', owner: '', ownerName: '', base: {}, dead: [] };
+  ff: 'Veloce (tieni)', rew: 'Riavvolgi', pause: 'Pausa', save: 'Salva stato', load: 'Carica stato' };
+const prefs = { keys: { ...KEYS }, vol: 70, shell: 'viola', gbpal: 'Grayscale', cc: 'OFF', grid: false, fast: 3, cloudRoms: false, last: '', owner: '', ownerName: '', base: {}, dead: [] };
 try { const p = JSON.parse(localStorage.getItem('tascabile') || '{}'); Object.assign(prefs, p, { keys: { ...KEYS, ...p.keys } }); } catch {}
 const keep = () => { try { localStorage.setItem('tascabile', JSON.stringify(prefs)); } catch {} };
 
@@ -107,7 +107,7 @@ async function boot(r, stateSlot) {
     game = await Emu.Game.start({ rom: r.data, ext: r.ext, save, canvas, volume: prefs.vol / 100,
       options: { mgba_sgb_borders: 'OFF', mgba_gb_colors: prefs.gbpal, mgba_color_correction: prefs.cc } });
     savedHash = save ? hash(save) : '';
-    setPaused(false); fast(false); ui(true);
+    setPaused(false); base = 1; boost = false; applySpeed(); ui(true);
     $('now').textContent = r.name;
     r.played = Date.now();
     if (!r.demo) await put('roms', r.id, r);
@@ -171,10 +171,19 @@ async function halt() {
 }
 function setPaused(p) {
   if (!p && still) { URL.revokeObjectURL($('poster').src); still = null; }
-  if (!p && game) $('poster').hidden = true;
-  paused = p; game?.pause(p); $('pause').textContent = p ? 'Riprendi' : 'Pausa'; $('unit').classList.toggle('live', !p && !!game); if (game && rom) $('now').textContent = rom.name + (p ? ' (in pausa)' : ''); }
-let isFast = false;
-function fast(on) { isFast = on; game?.fast(on); $('ff').setAttribute('aria-pressed', on); $('qff').classList.toggle('on', on); }
+  if (!p && game) { $('poster').hidden = true; if (paused) applySpeed(); }
+  paused = p; game?.pause(p); hush(!p && !!game); $('pause').textContent = p ? 'Riprendi' : 'Pausa'; $('unit').classList.toggle('live', !p && !!game); if (game && rom) $('now').textContent = rom.name + (p ? ' (in pausa)' : ''); }
+let base = 1, boost = false;                // velocità scelta; accelerazione temporanea (tasto tenuto premuto)
+const num = v => String(v).replace('.', ',');
+function applySpeed() {
+  const v = boost ? prefs.fast : base, off = v === 1;
+  game?.speed(v);
+  $('ff').textContent = 'Velocità ' + num(v) + '×'; $('ff').classList.toggle('on', !off); $('qff').classList.toggle('on', !off);
+  $('qff').querySelector('svg').style.display = off ? '' : 'none';
+  const t = $('qff').querySelector('b'); t.hidden = off; t.textContent = num(v) + '×';
+}
+function fast(on) { boost = on; applySpeed(); }
+function chooseSpeed(v) { base = v; if (v > 1) { prefs.fast = v; keep(); } applySpeed(); }
 function rewind(on) { if (!game) return; game.rewind(on); $('rew').classList.toggle('on', on); $('qrew').classList.toggle('on', on); }
 
 /* ---------- stati ---------- */
@@ -388,8 +397,27 @@ for (const t of ['pointerup', 'pointercancel']) addEventListener(t, e => { if (p
 $('unit').addEventListener('contextmenu', e => e.preventDefault());
 // iPhone sblocca l'audio solo quando il dito si solleva (touchend/click), non quando si appoggia.
 // Lo stato può essere anche "interrupted", dopo una chiamata o il blocco schermo.
-function wake() { const a = game?.audio; if (a && a.state !== 'running' && a.state !== 'closed') a.resume().catch(() => {}); }
+function wake() { if (game && !paused) hush(true); const a = game?.audio; if (a && a.state !== 'running' && a.state !== 'closed') a.resume().catch(() => {}); }
 for (const t of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(t, wake, { capture: true, passive: true });
+/* Modalità silenziosa: iOS zittisce l'audio web, ma non i lettori multimediali. Una traccia muta
+   in riproduzione fa passare tutta la pagina alla categoria "lettore". Solo su iPhone e iPad. */
+const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let mute = null;
+function hush(on) {
+  if (!ios) return;
+  if (!mute) {
+    if (!on) return;
+    const n = 8000, v = new DataView(new ArrayBuffer(44 + n)), t = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt()));
+    t(0, 'RIFF'); v.setUint32(4, 36 + n, true); t(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); t(36, 'data'); v.setUint32(40, n, true);
+    for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);
+    mute = el('audio', { id: 'hush', loop: true, preload: 'auto', src: URL.createObjectURL(new Blob([v], { type: 'audio/wav' })) });
+    mute.setAttribute('playsinline', ''); mute.setAttribute('x-webkit-airplay', 'deny'); mute.disableRemotePlayback = true;
+    document.body.append(mute);
+  }
+  if (on && mute.paused) mute.play().catch(() => {}); else if (!on) mute.pause();
+}
+document.addEventListener('visibilitychange', () => hush(!document.hidden && !!game && !paused));
 // "playback": si sente anche con l'iPhone in modalità silenziosa (Safari 17 e successivi)
 try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
 
@@ -417,7 +445,7 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => {
   const b = Object.keys(prefs.keys).find(k => prefs.keys[k] === e.code); if (!b) return;
   if (src.key.delete(b)) sync(); if (!game) return;
-  if (b === 'ff' && isFast) fast(false); if (b === 'rew') rewind(false);
+  if (b === 'ff' && boost) fast(false); if (b === 'rew') rewind(false);
 }, true);
 addEventListener('blur', release);
 
@@ -444,7 +472,6 @@ addEventListener('gamepadconnected', gpNote); addEventListener('gamepaddisconnec
 
 /* ---------- barra ---------- */
 $('pause').onclick = () => { if (!paused) return halt(); setPaused(false); if (phone) fill(true); };
-$('ff').onclick = () => fast(!isFast);
 $('rew').onpointerdown = e => { if (!e.button) rewind(true); };
 for (const t of ['pointerup', 'pointerleave', 'pointercancel']) $('rew').addEventListener(t, () => rewind(false));
 $('rew').onkeydown = e => { if (/Enter|Space/.test(e.code)) rewind(true); };
@@ -479,8 +506,28 @@ $('sheet').onclick = e => { if (e.target === $('sheet') || e.target.id === 'resu
 $('quit').onclick = exitGame;
 for (const i of ['save', 'load']) $(i).addEventListener('click', () => $('sheet').close());
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && !phone && filled()) fill(false); fit(); setTimeout(fit, 250); });
-$('qff').onpointerdown = e => { e.preventDefault(); fast(!isFast); };
-$('qff').onkeydown = e => { if (e.code === 'Enter' && !e.repeat) fast(!isFast); };
+/* Velocità: un tocco apre la scelta, tenendo premuto si accelera finché non si lascia. */
+const SPEEDS = [.25, .5, .75, 1, 1.5, 2, 3, 4];
+let speedBtn = null;
+function closeSpeed() { $('speed').hidden = true; speedBtn?.setAttribute('aria-expanded', 'false'); speedBtn = null; }
+function openSpeed(btn) {
+  if (speedBtn) return closeSpeed();
+  speedBtn = btn; btn.setAttribute('aria-expanded', 'true');
+  $('speed').querySelector('div').replaceChildren(...SPEEDS.map(v => el('button', { textContent: num(v) + '×', ariaPressed: String(v === base), onclick: () => { chooseSpeed(v); closeSpeed(); } })));
+  const box = $('speed'), r = btn.getBoundingClientRect(); box.hidden = false;
+  const w = box.offsetWidth, h = box.offsetHeight, below = r.bottom + 8 + h <= innerHeight;
+  box.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
+  box.style.top = Math.max(8, below ? r.bottom + 8 : r.top - h - 8) + 'px';
+}
+addEventListener('pointerdown', e => { if (speedBtn && !e.target.closest('#speed,#ff,#qff')) closeSpeed(); }, true);
+addEventListener('resize', closeSpeed); addEventListener('scroll', closeSpeed, { passive: true });
+addEventListener('keydown', e => { if (e.code === 'Escape') closeSpeed(); });
+for (const i of ['ff', 'qff']) {
+  const b = $(i); let timer = 0, held = false;
+  b.onpointerdown = e => { if (e.button || b.disabled) return; held = false; timer = setTimeout(() => { held = true; closeSpeed(); fast(true); }, 350); };
+  for (const t of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(t, () => { clearTimeout(timer); if (held) fast(false); });
+  b.onclick = () => { if (held) { held = false; return; } openSpeed(b); };
+}
 $('qrew').onpointerdown = e => { e.preventDefault(); rewind(true); };
 for (const t of ['pointerup', 'pointerleave', 'pointercancel']) $('qrew').addEventListener(t, () => rewind(false));
 document.addEventListener('touchmove', e => { if (filled() && !e.target.closest('dialog')) e.preventDefault(); }, { passive: false });

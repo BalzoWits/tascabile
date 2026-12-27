@@ -48,9 +48,9 @@ savefile_directory = "/data/saves"
     static async start({ rom, ext, save, options, canvas, volume = 1 }) {
       await preload();
       const g = new Game();
-      g.log = [];
+      g.log = []; g.slow = 0; g.nextAt = 0;
       const M = g.M = await EJS_Runtime({
-        noInitialRun: true, wasmBinary: wasm, canvas, parent: canvas.parentElement,
+        noInitialRun: true, preMainLoop: () => g.due(), wasmBinary: wasm, canvas, parent: canvas.parentElement,
         arguments: [], preRun: [], postRun: [], callbacks: {}, totalDependencies: 0,
         print: m => g.log.push(m), printErr: m => g.log.push(m),
         locateFile: f => 'core/' + f, getSavExt: () => '.srm',
@@ -63,6 +63,7 @@ savefile_directory = "/data/saves"
         options: c('get_core_options', 'string', []), set: c('ejs_set_variable', 'null', ['string', 'string']),
         savePath: c('save_file_path', 'string', []), flush: c('cmd_savefiles', '', []), reloadSave: c('refresh_save_files', 'null', []),
         ff: c('toggle_fastforward', 'null', ['number']), rew: c('toggle_rewind', 'null', ['number']),
+        ffRatio: c('set_ff_ratio', 'null', ['number']), 
         frames: c('get_current_frame_count', 'number', []), kbd: c('ejs_set_keyboard_enabled', 'null', ['number']),
       };
       put(M.FS, '/home/web_user/.config/retroarch/retroarch.cfg', CFG);
@@ -86,7 +87,21 @@ savefile_directory = "/data/saves"
       T['t' + i] = setTimeout(() => this.f?.input(0, i, 0), left);
     }
     pause(on) { this.f.loop(on ? 0 : 1); }
-    fast(on) { this.f.ff(on ? 1 : 0); }
+    /* 1 = normale, sopra accelera, sotto rallenta.
+       Il core rilegge il moltiplicatore solo quando l'accelerazione passa da spenta ad accesa: prima si spegne.
+       Il suo rallentatore è impreciso, quindi sotto 1 si saltano i giri del ciclo (vedi preMainLoop). */
+    speed(v) {
+      clearTimeout(this.spd); this.slow = v < 1 ? v : 0;
+      this.f.ff(0); this.pitch(v < 1 ? v : 1);
+      if (v > 1) this.spd = setTimeout(() => { if (this.f) { this.f.ffRatio(v); this.f.ff(1); } }, 60);
+    }
+    pitch(v) { const AL = this.M.AL; AL?.currentCtx?.sources.forEach(s => { try { AL.setSourceParam('', s.id, 0x1003, v); } catch {} }); }
+    due() {                                    // tocca eseguire un fotogramma?
+      if (!this.slow) return true;
+      const now = performance.now(), step = 1000 / 60 / this.slow;
+      if (now + 2 < this.nextAt) return false;
+      this.nextAt = Math.max(this.nextAt + step, now); return true;
+    }
     rewind(on) { this.f.rew(on ? 1 : 0); }
     restart() { this.f.restart(); }
     option(k, v) { this.f.set(k, v); }
@@ -114,6 +129,7 @@ savefile_directory = "/data/saves"
       return null;
     }
     stop() {
+      clearTimeout(this.spd);
       try { this.M.pauseMainLoop(); } catch {}
       try { this.audio?.close(); } catch {}
       this.M = this.f = null;

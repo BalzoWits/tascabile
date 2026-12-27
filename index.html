@@ -39,12 +39,12 @@
     </div>
     <div id="ab"><button data-b="b" aria-label="Tasto B">B</button><button data-b="a" aria-label="Tasto A">A</button></div>
     <div id="ss"><button data-b="select">Select</button><button id="menu">Menu</button><button data-b="start">Start</button></div>
-    <div id="quick"><button id="qrew" aria-label="Riavvolgi (tieni premuto)"><svg viewBox="0 0 24 16"><path d="M12 0v16L0 8zM24 0v16L12 8z"/></svg></button><button id="qff" aria-label="Veloce"><svg viewBox="0 0 24 16"><path d="M0 0v16l12-8zM12 0v16l12-8z"/></svg></button></div>
+    <div id="quick"><button id="qrew" aria-label="Riavvolgi (tieni premuto)"><svg viewBox="0 0 24 16"><path d="M12 0v16L0 8zM24 0v16L12 8z"/></svg></button><button id="qff" aria-label="Velocità" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 16"><path d="M0 0v16l12-8zM12 0v16l12-8z"/></svg><b hidden></b></button></div>
   </div>
   <div id="bar" role="toolbar" aria-label="Comandi emulatore">
     <button id="pause" disabled>Pausa</button>
     <button id="rew" disabled>Riavvolgi</button>
-    <button id="ff" disabled aria-pressed="false">Veloce 3×</button>
+    <button id="ff" disabled aria-haspopup="true" aria-expanded="false">Velocità 1×</button>
     <button id="save" disabled>Salva stato</button>
     <button id="load" disabled>Carica stato</button>
     <button id="reset" disabled>Riavvia</button>
@@ -103,6 +103,7 @@
   <p>Emulazione di <a href="https://mgba.io">mGBA</a> (MPL 2.0) e RetroArch (GPL 3), compilati da <a href="https://github.com/EmulatorJS/mgba">EmulatorJS</a>. Lucciole è un gioco originale di pubblico dominio.</p>
 </footer>
 <div id="drop" hidden>Lascia qui la ROM</div>
+<div id="speed" role="group" aria-label="Velocità del gioco" hidden><strong>Velocità</strong><div></div><small>Tieni premuto il tasto Velocità per accelerare solo mentre lo premi.</small></div>
 <dialog id="sheet" aria-label="Menu di gioco"><h2></h2><button id="mine3">I miei giochi</button><div id="sheetbar"></div>
   <div class="row"><button id="quit">Esci dal gioco</button><button id="resume" class="main">Riprendi</button></div></dialog>
 <dialog id="lib" aria-label="I miei giochi"><h2>I miei giochi</h2><div id="libshelf" class="shelf"></div>
