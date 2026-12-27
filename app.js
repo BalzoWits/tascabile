@@ -1,5 +1,5 @@
 {
-const VERSION = '27.12.4';
+const VERSION = '27.12.5';
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 
@@ -346,16 +346,16 @@ async function freshen() {
 $('gin').onclick = async () => {
   if (!clientId) return say('L’accesso con Google va prima configurato: inserisci l’ID client in config.js (vedi README).', true);
   try {
-    await Cloud.login();
+    await Cloud.login(prefs.email);
     const u = await Cloud.who();
     if (prefs.owner && prefs.owner !== u.permissionId || !prefs.owner && prefs.lastOwner && prefs.lastOwner !== u.permissionId) {
       if (!await ask('In questo browser ci sono dati di un altro account Google. Unirli a quelli di ' + u.displayName + '?', 'Unisci')) { Cloud.logout(); return cloudUi(); }
       prefs.base = {}; prefs.dead = [];
     }
-    prefs.owner = prefs.lastOwner = u.permissionId; prefs.ownerName = u.displayName; keep(); await cloudSync();
+    prefs.owner = prefs.lastOwner = u.permissionId; prefs.ownerName = u.displayName; prefs.email = u.emailAddress || ''; keep(); await cloudSync();
   } catch (e) { say('Accesso non riuscito: ' + e.message + '.', true); cloudUi(); }
 };
-$('cout').onclick = async () => { await cloudSync(); Cloud.logout(); prefs.owner = prefs.ownerName = ''; keep(); cloudUi(''); say('Sei uscito. I dati restano anche in questo browser.'); };
+$('cout').onclick = async () => { await cloudSync(); Cloud.logout(); prefs.owner = prefs.ownerName = prefs.email = ''; keep(); cloudUi(''); say('Sei uscito. I dati restano anche in questo browser.'); };
 $('csync').onclick = () => persist().then(cloudSync).catch(fail);
 $('croms').onchange = e => { prefs.cloudRoms = e.target.checked; keep(); cloudSync(); };
 addEventListener('online', () => cloudSync());
@@ -605,7 +605,12 @@ $('lcdgrid').checked = prefs.grid; $('grid').hidden = !prefs.grid;
 $('lcdgrid').onchange = e => { prefs.grid = e.target.checked; $('grid').hidden = !prefs.grid; keep(); };
 
 if (!hosted && clientId) Cloud.prepare(clientId).catch(e => cloudUi(e.message));
-cloudUi(); cloudSync();
+cloudUi();
+if (Cloud.on) {
+  // chi era già entrato con una versione precedente non ha ancora l'indirizzo salvato: serve al rinnovo
+  if (prefs.owner && !prefs.email && !hosted) Cloud.who().then(u => { if (u.permissionId === prefs.owner) { prefs.email = u.emailAddress || ''; keep(); } }).catch(() => {});
+  cloudSync();
+} else if (!hosted && clientId && prefs.owner && window.TASCABILE.silentLogin) Cloud.renew(clientId, prefs.email, () => !busy && !game && !document.querySelector('dialog[open]'));
 if (!hosted && 'serviceWorker' in navigator && location.protocol === 'https:' || location.hostname === 'localhost' && !hosted) navigator.serviceWorker?.register('sw.js').catch(() => {});
 drawKeys(); drawShells(); fit(); shelf().catch(fail); slots().catch(fail);
 }

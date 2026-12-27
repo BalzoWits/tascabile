@@ -5,8 +5,36 @@ const Cloud = (() => {
   const SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
   const API = 'https://www.googleapis.com/drive/v3/', UP = 'https://www.googleapis.com/upload/drive/v3/';
   let token = null, client = null;
-  try { const s = JSON.parse(sessionStorage.getItem('tascabile-g') || 'null'); if (s?.exp > Date.now() + 60e3) token = s; } catch {}
-  const remember = t => { token = t; try { t ? sessionStorage.setItem('tascabile-g', JSON.stringify(t)) : sessionStorage.removeItem('tascabile-g'); } catch {} };
+  // Il permesso (dura circa un'ora) resta nel browser, così riaprendo il sito non serve rifare l'accesso.
+  const KEY = 'tascabile-g', TRY = 'tascabile-g-prova';
+  const read = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
+  const store = (k, v) => { try { v ? localStorage.setItem(k, JSON.stringify(v)) : localStorage.removeItem(k); } catch {} };
+  { const s = read(KEY); if (s?.exp > Date.now() + 60e3) token = s; }
+  const remember = t => { token = t; store(KEY, t); };
+
+  /* Rinnovo senza finestre: la pagina passa un attimo da Google (prompt=none) e torna con un permesso nuovo.
+     Serve l'indirizzo del sito tra gli "URI di reindirizzamento autorizzati" del client. */
+  if (/^#(access_token|error|state)=/.test(location.hash)) {
+    const q = new URLSearchParams(location.hash.slice(1)), t = read(TRY);
+    history.replaceState(null, '', location.pathname + location.search);
+    if (t && q.get('state') === t.state) {
+      if (q.get('access_token') && (q.get('scope') || '').split(' ').includes(SCOPE)) {
+        remember({ v: q.get('access_token'), exp: Date.now() + (q.get('expires_in') - 60) * 1000 }); store(TRY, null);
+      } else store(TRY, { failed: true });      // Google vuole un tocco: niente altri tentativi fino al prossimo accesso
+    }
+  }
+  async function renew(id, email, stillIdle) {
+    const t = read(TRY);
+    if (token || !email || t?.failed || t?.at > Date.now() - 120e3) return false;
+    // se Google non risponde (offline) si resta sulla pagina
+    try { await fetch('https://accounts.google.com/generate_204', { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(3000) }); } catch { return false; }
+    if (!stillIdle()) return false;
+    const state = crypto.randomUUID(); store(TRY, { state, at: Date.now() });
+    if (read(TRY)?.state !== state) return false;
+    location.replace('https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: id, redirect_uri: location.origin + location.pathname.replace(/index\.html$/, ''),
+      response_type: 'token', prompt: 'none', scope: SCOPE, login_hint: email, state }));
+    return true;
+  }
 
   class Expired extends Error {}
   async function call(url, o = {}) {
@@ -25,17 +53,17 @@ const Cloud = (() => {
     s.onerror = () => { lib = null; no(new Error('Google non raggiungibile')); };
     document.head.append(s);
   });
-  const login = () => new Promise((ok, no) => {
+  const login = email => new Promise((ok, no) => {
     if (!client) return no(new Error('Google non è ancora pronto, riprova'));
     client.callback = r => {
       if (r.error || !google.accounts.oauth2.hasGrantedAllScopes(r, SCOPE)) return no(new Error('permesso non concesso'));
-      remember({ v: r.access_token, exp: Date.now() + (r.expires_in - 60) * 1000 }); ok();
+      remember({ v: r.access_token, exp: Date.now() + (r.expires_in - 60) * 1000 }); store(TRY, null); ok();
     };
     client.error_callback = e => no(new Error(e.type === 'popup_failed_to_open' ? 'il browser ha bloccato la finestra di Google' : 'accesso annullato'));
-    client.requestAccessToken({ prompt: '' });
+    client.requestAccessToken({ prompt: '', ...(email ? { login_hint: email } : {}) });
   });
   const logout = () => remember(null);
-  const who = async () => (await (await call(API + 'about?fields=user(displayName,permissionId)')).json()).user;
+  const who = async () => (await (await call(API + 'about?fields=user(displayName,permissionId,emailAddress)')).json()).user;
 
   /* formato: [lunghezza testata u32][testata JSON][immagine][dati], tutto in gzip */
   const pipe = (b, s) => new Response(b.stream().pipeThrough(s)).arrayBuffer();
@@ -92,5 +120,5 @@ const Cloud = (() => {
     return deferred;
   }
   async function forget(test) { for (const [name, f] of await list()) if (test(name)) await erase(f.id); }
-  return { prepare, login, logout, who, sync, forget, Expired, get on() { return !!token && token.exp > Date.now(); } };
+  return { prepare, renew, login, logout, who, sync, forget, Expired, get on() { return !!token && token.exp > Date.now(); } };
 })();

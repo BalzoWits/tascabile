@@ -12,12 +12,13 @@ I dati vanno nella cartella riservata all'app del Google Drive di ciascun utente
 2. Configura la schermata di consenso OAuth: tipo *Esterno*, nome dell'app, email di contatto. Aggiungi l'ambito `https://www.googleapis.com/auth/drive.appdata`.
 3. Credenziali > Crea credenziali > **ID client OAuth** > *Applicazione web*. In "Origini JavaScript autorizzate" metti l'indirizzo del sito, senza percorso (es. `https://nome.github.io`) e `http://localhost:8000` per le prove.
 4. Incolla l'ID client in `config.js`. Non serve il client secret: non metterlo mai qui.
+   In "URI di reindirizzamento autorizzati" metti l'indirizzo completo del sito (es. `https://nome.github.io/tascabile/`) e in `config.js` imposta `silentLogin: true`: l'accesso si rinnova da solo all'apertura. Senza l'URI lascia `false`, altrimenti Google mostra un errore.
 5. In modalità *Test* entrano solo gli utenti che elenchi; per aprirlo a tutti, pubblica l'app dalla schermata di consenso.
 
 ## Come si comporta la sincronizzazione
 - Salvataggi e stati si copiano da soli; le ROM solo se l'utente lo attiva.
 - Se una partita è cambiata su due dispositivi, il sito chiede quale tenere. Per lo stato "Automatico" vince il più recente.
-- L'accesso Google dura circa un'ora, poi compare "Riconnetti". Nel frattempo si salva nel browser.
+- L'accesso Google dura circa un'ora. Con `silentLogin` si rinnova all'apertura, altrimenti compare "Riconnetti". Nel frattempo si salva nel browser.
 - Eliminare un gioco lo toglie da questo browser e dal Drive. Un altro dispositivo che ne ha ancora copia la ricaricherà.
 
 ## File
