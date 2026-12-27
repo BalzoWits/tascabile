@@ -1,5 +1,5 @@
 {
-const VERSION = '27.12.5';
+const VERSION = '27.12.6';
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 
