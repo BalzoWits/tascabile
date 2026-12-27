@@ -29,7 +29,7 @@ const KEYS = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'Arro
   start: 'Enter', select: 'Backspace', ff: 'Space', rew: 'KeyR', pause: 'KeyP', save: 'Digit1', load: 'Digit2' };
 const LABEL = { up: 'Su', down: 'Giù', left: 'Sinistra', right: 'Destra', a: 'A', b: 'B', l: 'L', r: 'R', start: 'Start', select: 'Select',
   ff: 'Veloce', rew: 'Riavvolgi', pause: 'Pausa', save: 'Salva stato', load: 'Carica stato' };
-const prefs = { keys: { ...KEYS }, vol: 70, shell: 'viola', gbpal: 'Grayscale', cc: 'OFF', grid: false, cloudRoms: false, owner: '', ownerName: '', base: {}, dead: [] };
+const prefs = { keys: { ...KEYS }, vol: 70, shell: 'viola', gbpal: 'Grayscale', cc: 'OFF', grid: false, cloudRoms: false, last: '', owner: '', ownerName: '', base: {}, dead: [] };
 try { const p = JSON.parse(localStorage.getItem('tascabile') || '{}'); Object.assign(prefs, p, { keys: { ...KEYS, ...p.keys } }); } catch {}
 const keep = () => { try { localStorage.setItem('tascabile', JSON.stringify(prefs)); } catch {} };
 
@@ -86,7 +86,8 @@ async function addFiles(files) {
     } catch (e) { fail(new Error(`${f.name}: ${e.message}`)); }
   }
   await shelf();
-  if (last) await boot(last);
+  navigator.storage?.persist?.().catch(() => {});   // chiede al browser di non cancellare i giochi
+  if (last) { $('lib').close(); await boot(last); }
 }
 
 /* ---------- accensione ---------- */
@@ -113,7 +114,11 @@ async function boot(r, stateSlot) {
     say(`${r.name} è in funzione.`);
     if (phone) fill(true);
     canvas.focus({ preventScroll: true });
-    if (stateSlot !== undefined) await loadState(stateSlot);
+    prefs.last = r.id; keep(); wake();
+    if (stateSlot !== undefined) {
+      for (let i = 0; i < 100 && game.f.frames() < 10; i++) await new Promise(ok => setTimeout(ok, 30));   // il core accetta stati solo dopo i primi fotogrammi
+      await loadState(stateSlot);
+    }
   } catch (e) {
     game?.stop(); game = null; rom = null; ui(false);
     $('lcd').querySelector('canvas')?.remove(); $('poster').src = 'demo/lucciole.png'; $('poster').hidden = $('off').hidden = false; $('now').textContent = 'Spenta';
@@ -121,11 +126,19 @@ async function boot(r, stateSlot) {
   } finally { busy = false; }
   shelf(); slots();
 }
-async function demo() {
+// Riprende dallo stato automatico, a meno che esista un salvataggio più recente (es. fatto su un altro dispositivo).
+async function resume(r) {
+  await freshen();
+  const st = await get('states', r.id + ':0'), sv = await get('saves', r.id);
+  const slot = st && !(sv?.t > st.t) ? 0 : undefined;
+  if (r.demo) return demo(slot);
+  const full = await get('roms', r.id); if (full) await boot(full, slot);
+}
+async function demo(slot) {
   try {
     const res = await fetch('demo/lucciole.gba'); if (!res.ok) throw new Error('demo non raggiungibile');
     const data = new Uint8Array(await res.arrayBuffer());
-    await boot({ id: 'demo-lucciole', name: 'Lucciole', ext: 'gba', data, demo: true });
+    await boot({ id: 'demo-lucciole', name: 'Lucciole', ext: 'gba', data, demo: true }, slot);
   } catch (e) { fail(e); }
 }
 async function leave() {
@@ -203,19 +216,29 @@ async function slots() {
       el('small', { textContent: s ? new Date(s.t).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) : 'Nessuno stato' }), row);
   }));
 }
+const DEMO = { id: 'demo-lucciole', name: 'Lucciole', ext: 'gba', demo: true };
+let next = DEMO;
 const SYS = { gba: 'Game Boy Advance', gbc: 'Game Boy Color', gb: 'Game Boy' };
 async function shelf() {
   const list = (await all('roms')).sort((a, b) => b.played - a.played);
   fresh('shelf');
-  const card = (r, start) => {
-    const p = pic('shelf', r.pic, r.ext.toUpperCase());
+  const autos = new Set((await keysOf('states')).filter(k => k.endsWith(':0')).map(k => k.slice(0, -2)));
+  const items = [...list, DEMO], pick = f => () => { $('lib').close(); f(); };
+  const card = r => {
+    const p = pic('shelf', r.pic, r.ext.toUpperCase()), here = rom?.id === r.id && !!game;
     if (r.demo) { p.textContent = ''; p.style.backgroundImage = 'url(demo/lucciole.png)'; }
-    const c = el('div', { className: 'cart' }, el('button', { onclick: start, ariaLabel: 'Gioca a ' + r.name }, p, el('strong', { textContent: r.name })),
-      el('small', { textContent: SYS[r.ext] + (rom?.id === r.id && game ? ', in gioco' : '') }));
-    if (!r.demo) c.append(el('br'), el('button', { className: 'del', textContent: 'Elimina', ariaLabel: 'Elimina ' + r.name, onclick: () => remove(r).catch(fail) }));
+    const c = el('div', { className: 'cart' }, el('button', { onclick: pick(() => r.demo ? demo() : boot(r)), ariaLabel: 'Gioca a ' + r.name }, p, el('strong', { textContent: r.name })),
+      el('small', { textContent: SYS[r.ext] + (here ? ', in gioco' : '') }));
+    if (autos.has(r.id) && !here) c.append(el('button', { className: 'go', textContent: 'Continua', ariaLabel: 'Continua ' + r.name, onclick: pick(() => resume(r).catch(fail)) }));
+    if (!r.demo && !here) c.append(el('br'), el('button', { className: 'del', textContent: 'Elimina', ariaLabel: 'Elimina ' + r.name, onclick: () => remove(r).catch(fail) }));
     return c;
   };
-  $('shelf').replaceChildren(card({ id: 'demo-lucciole', name: 'Lucciole', ext: 'gba', demo: true }, demo), ...list.map(r => card(r, () => boot(r))));
+  for (const box of ['shelf', 'libshelf']) $(box).replaceChildren(...items.map(card));
+  // schermo spento: propone l'ultima partita
+  next = items.find(r => r.id === prefs.last) || items[0];
+  $('power').textContent = (autos.has(next.id) ? 'Continua ' : 'Gioca a ') + next.name;
+  $('mine2').hidden = !list.length; $('hint').hidden = !!list.length;
+  if (!game) $('poster').src = next.pic ? urls.shelf[urls.shelf.push(URL.createObjectURL(next.pic)) - 1] : 'demo/lucciole.png';
 }
 async function remove(r) {
   if (rom?.id === r.id && game) return say('Prima avvia un altro gioco, poi elimina questo.');
@@ -363,8 +386,12 @@ $('unit').addEventListener('pointerdown', e => {
 addEventListener('pointermove', e => { if (ptr.has(e.pointerId)) { ptr.set(e.pointerId, hitTest(e)); touch(); } });
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, e => { if (ptr.delete(e.pointerId)) touch(); });
 $('unit').addEventListener('contextmenu', e => e.preventDefault());
-const wake = () => { if (game?.audio?.state === 'suspended') game.audio.resume(); };
-addEventListener('pointerdown', wake);
+// iPhone sblocca l'audio solo quando il dito si solleva (touchend/click), non quando si appoggia.
+// Lo stato può essere anche "interrupted", dopo una chiamata o il blocco schermo.
+function wake() { const a = game?.audio; if (a && a.state !== 'running' && a.state !== 'closed') a.resume().catch(() => {}); }
+for (const t of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(t, wake, { capture: true, passive: true });
+// "playback": si sente anche con l'iPhone in modalità silenziosa (Safari 17 e successivi)
+try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
 
 const typing = e => e.target.closest?.('input,select,textarea,dialog');
 addEventListener('keydown', e => {
@@ -447,7 +474,7 @@ $('full').onclick = async () => {
   if (!phone) fill(!filled()); else $('sheet').close();
 };
 $('menu').onclick = async () => { $('sheet').querySelector('h2').textContent = rom?.name || ''; await halt(); if (!$('sheet').open && filled()) $('sheet').showModal(); };
-$('sheet').onclose = () => { if (filled() && paused && !$('ask').open) setPaused(false); };
+$('sheet').onclose = () => { if (filled() && paused && !busy && !$('ask').open && !$('lib').open) setPaused(false); };
 $('sheet').onclick = e => { if (e.target === $('sheet') || e.target.id === 'resume') $('sheet').close(); };
 $('quit').onclick = exitGame;
 for (const i of ['save', 'load']) $(i).addEventListener('click', () => $('sheet').close());
@@ -466,9 +493,14 @@ setInterval(awake, 5000);
 
 $('vol').value = prefs.vol;
 $('vol').oninput = e => { prefs.vol = +e.target.value; keep(); game?.volume(prefs.vol / 100); };
-$('open').onclick = () => $('file').click();
 $('file').onchange = e => { const f = [...e.target.files]; e.target.value = ''; addFiles(f).catch(fail); };
-$('power').onclick = demo;
+$('power').onclick = () => resume({ id: next.id, demo: next.demo }).catch(fail);
+document.querySelectorAll('[data-open]').forEach(b => { b.onclick = () => $('file').click(); });
+const openLib = () => { $('lib').showModal(); $('sheet').close(); };
+$('mine').onclick = $('mine2').onclick = $('mine3').onclick = openLib;
+$('libclose').onclick = () => $('lib').close();
+$('lib').onclick = e => { if (e.target === $('lib')) $('lib').close(); };
+$('lib').onclose = () => { if (filled() && paused && !busy) setPaused(false); };
 
 /* ---------- trascinamento ---------- */
 let depth = 0;

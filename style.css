@@ -59,7 +59,7 @@ input[type=range],input[type=checkbox]{accent-color:var(--hot)}
 input[type=range]{width:120px;height:44px}
 #msg{min-height:24px;margin:10px auto 0;text-align:center;font-weight:500}
 #games,#states,#setup{padding-top:44px}
-#shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(168px,45%),1fr));gap:16px}
+.shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(168px,45%),1fr));gap:16px}
 .cart{position:relative;background:var(--card);border-radius:14px 14px 8px 8px;padding:10px 10px 6px;box-shadow:inset 0 -6px 0 #0001}
 .cart>button:first-child{display:block;width:100%;padding:0;background:none;text-align:left;border-radius:8px}
 .pic{display:grid;place-items:center;aspect-ratio:3/2;border-radius:8px;background:var(--shell) center/cover;color:var(--on);font-weight:900;font-size:26px;image-rendering:pixelated;margin-bottom:8px}
@@ -96,6 +96,11 @@ dialog p{margin:0}dialog .row{justify-content:end}dialog button:not(.main){backg
 #sheet #bar{display:grid;grid-template-columns:1fr 1fr;margin:0}#sheet #bar button{background:var(--bg)}#sheet #bar label{grid-column:1/-1;justify-content:space-between}#sheet input[type=range]{width:65%}
 #sheet #pause,#sheet #rew,#sheet #ff{display:none}#sheet .row button{flex:1;min-height:52px}
 
+#lib{width:min(720px,94vw);max-height:88dvh;overflow:auto;overscroll-behavior:contain}#lib h2{font-size:24px;margin-bottom:14px}#lib .cart{background:var(--bg)}
+#lib>.row{position:sticky;bottom:-22px;margin:14px -22px -22px;padding:12px 22px;background:var(--card)}#lib>.row button{flex:1}
+.cart .go{width:100%;margin-top:8px;background:var(--ink);color:var(--bg)}
+#sheet #mine3{width:100%;background:var(--ink);color:var(--bg);margin-bottom:8px}
+#power{max-width:92%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:none}
 /* verticale: schermo sopra, comandi sotto */
 @media(max-width:860px) and (max-aspect-ratio:1/1){
  #unit{--u:clamp(60px,17vw,84px);grid-template:"bezel bezel bezel" auto "sl quick sr" auto "padd padd padd" auto "ss ss ss" auto/1fr auto 1fr;padding:14px 14px 30px;gap:14px 10px;margin-top:0;border-radius:26px 26px 70px 26px}
@@ -107,8 +112,8 @@ dialog p{margin:0}dialog .row{justify-content:end}dialog button:not(.main){backg
  #bar{margin-top:30px}
  #slots{grid-template-columns:1fr 1fr}#setup{grid-template-columns:minmax(0,1fr)}
 }
-@media(max-width:600px){header p{display:none}h1{flex:1;font-size:26px}header{gap:8px;flex-wrap:nowrap}header button{padding:0 12px;font-size:15px;white-space:nowrap}#gin i{display:none!important}#stage{padding-inline:8px}
- #shelf{grid-template-columns:1fr 1fr;gap:12px}#slots{gap:12px}#keys{grid-template-columns:1fr 1fr}#games,#states,#setup{padding-top:34px}}
+@media(max-width:600px){header p{display:none}h1{flex:1;font-size:26px}header{gap:8px;flex-wrap:nowrap}header button{padding:0 12px;font-size:15px;white-space:nowrap}#gin i,header #open{display:none!important}#stage{padding-inline:8px}
+ .shelf{grid-template-columns:1fr 1fr;gap:12px}#slots{gap:12px}#keys{grid-template-columns:1fr 1fr}#games,#states,#setup{padding-top:34px}}
 
 /* in gioco: la console riempie lo schermo */
 body.fill{overflow:hidden;position:fixed;inset:0}
@@ -132,3 +137,4 @@ body.fill{overflow:hidden;position:fixed;inset:0}
 }
 @media(min-aspect-ratio:1/1) and (max-height:520px){.fill #bezel p{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.fill #msg:not(:empty){position:fixed;z-index:6;top:calc(env(safe-area-inset-top,0px) + 10px);left:50%;transform:translateX(-50%);margin:0;max-width:88vw;width:max-content;background:#15121de6;color:#fff;border-radius:12px;padding:8px 14px;font-size:15px;pointer-events:none}

@@ -19,7 +19,8 @@
   <h1>Tascabile</h1>
   <p>Game Boy, Color e Advance nel browser</p>
   <button id="gin" hidden><svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.700 1.200 9.200 3.600l6.900-6.900C35.900 2.400 30.500 0 24 0 14.600 0 6.500 5.400 2.600 13.200l8 6.200C12.400 13.700 17.700 9.500 24 9.500z"/><path fill="#4285F4" d="M47 24.600c0-1.600-.2-3.100-.4-4.600H24v9h12.900c-.6 3-2.200 5.500-4.800 7.200l7.700 6C44.400 38 47 31.800 47 24.600z"/><path fill="#FBBC05" d="M10.500 28.600a14.500 14.500 0 0 1 0-9.200l-8-6.200a24 24 0 0 0 0 21.600l8-6.200z"/><path fill="#34A853" d="M24 48c6.500 0 11.900-2.100 15.900-5.800l-7.700-6c-2.200 1.500-5 2.300-8.200 2.300-6.300 0-11.600-4.200-13.500-9.900l-8 6.200C6.500 42.600 14.600 48 24 48z"/></svg><span>Accedi<i> con Google</i></span></button>
-  <button id="open" class="main">Carica ROM</button>
+  <button id="mine">I miei giochi</button>
+  <button id="open" class="main" data-open>Carica ROM</button>
   <input id="file" type="file" accept=".gb,.gbc,.gba,.zip,application/zip,application/octet-stream" multiple hidden>
 </header>
 
@@ -31,7 +32,7 @@
     <div id="pad" role="group" aria-label="Croce direzionale"><i></i><i></i><b></b></div>
     <div id="bezel">
       <div id="lcd"><img id="poster" src="demo/lucciole.png" alt="Schermata del gioco demo Lucciole: un gatto arancione caccia lucciole al tramonto">
-        <div id="off"><button id="power" class="main">Gioca a Lucciole</button><span id="hint">oppure trascina qui una tua ROM</span></div>
+        <div id="off"><button id="power" class="main">Gioca a Lucciole</button><button id="mine2" hidden>I miei giochi</button><span id="hint">oppure trascina qui una tua ROM</span></div>
         <div id="grid" hidden></div>
       </div>
       <p><span id="led"></span><span id="now">Spenta</span></p>
@@ -59,7 +60,8 @@
   <div id="cloud" hidden><strong id="cwho"></strong><span id="cstat" role="status"></span>
     <label for="croms" class="check"><input id="croms" type="checkbox"> Copia anche le ROM sul mio Drive</label>
     <button id="csync">Sincronizza ora</button><button id="cout">Esci</button></div>
-  <div id="shelf"></div>
+  <div id="shelf" class="shelf"></div>
+  <div class="row"><button class="main" data-open>Carica ROM</button></div>
 </section>
 
 <section id="states">
@@ -101,8 +103,10 @@
   <p>Emulazione di <a href="https://mgba.io">mGBA</a> (MPL 2.0) e RetroArch (GPL 3), compilati da <a href="https://github.com/EmulatorJS/mgba">EmulatorJS</a>. Lucciole è un gioco originale di pubblico dominio.</p>
 </footer>
 <div id="drop" hidden>Lascia qui la ROM</div>
-<dialog id="sheet" aria-label="Menu di gioco"><h2></h2><div id="sheetbar"></div>
+<dialog id="sheet" aria-label="Menu di gioco"><h2></h2><button id="mine3">I miei giochi</button><div id="sheetbar"></div>
   <div class="row"><button id="quit">Esci dal gioco</button><button id="resume" class="main">Riprendi</button></div></dialog>
+<dialog id="lib" aria-label="I miei giochi"><h2>I miei giochi</h2><div id="libshelf" class="shelf"></div>
+  <div class="row"><button id="libclose">Chiudi</button><button class="main" data-open>Carica ROM</button></div></dialog>
 <dialog id="ask"><p></p><div class="row"><button value="no"></button><button value="ok" class="main"></button></div></dialog>
 
 <script src="config.js"></script>
