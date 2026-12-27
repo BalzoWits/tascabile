@@ -1,4 +1,5 @@
 {
+const VERSION = '27.12.4';
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 
@@ -500,12 +501,26 @@ $('full').onclick = async () => {
   try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch {}
   if (!phone) fill(!filled()); else $('sheet').close();
 };
-$('menu').onclick = async () => { $('sheet').querySelector('h2').textContent = rom?.name || ''; await halt(); if (!$('sheet').open && filled()) $('sheet').showModal(); };
+onTap($('menu'), async () => { $('sheet').querySelector('h2').textContent = rom?.name || ''; await halt(); if (!$('sheet').open && filled()) $('sheet').showModal(); });
+$('ver').textContent = 'Versione ' + VERSION;
 $('sheet').onclose = () => { if (filled() && paused && !busy && !$('ask').open && !$('lib').open) setPaused(false); };
 $('sheet').onclick = e => { if (e.target === $('sheet') || e.target.id === 'resume') $('sheet').close(); };
 $('quit').onclick = exitGame;
 for (const i of ['save', 'load']) $(i).addEventListener('click', () => $('sheet').close());
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && !phone && filled()) fill(false); fit(); setTimeout(fit, 250); });
+/* Un tocco vale quando il dito si solleva sul pulsante (o poco fuori): iPhone annulla il "click"
+   se il dito si sposta anche di poco. Il click resta per tastiera e lettori di schermo. */
+function onTap(b, fn) {
+  let id = null;
+  b.addEventListener('pointerdown', e => { id = e.button || b.disabled ? null : e.pointerId; });
+  b.addEventListener('pointercancel', () => { id = null; });
+  b.addEventListener('pointerup', e => {
+    if (e.pointerId !== id) return; id = null;
+    const r = b.getBoundingClientRect(), m = 14;
+    if (e.clientX > r.left - m && e.clientX < r.right + m && e.clientY > r.top - m && e.clientY < r.bottom + m) { b.tapped = performance.now(); fn(); }
+  });
+  b.addEventListener('click', () => { if (performance.now() - (b.tapped || -1e4) > 600) fn(); });
+}
 /* Velocità: un tocco apre la scelta, tenendo premuto si accelera finché non si lascia. */
 const SPEEDS = [.25, .5, .75, 1, 1.5, 2, 3, 4];
 let speedBtn = null;
@@ -513,24 +528,25 @@ function closeSpeed() { $('speed').hidden = true; speedBtn?.setAttribute('aria-e
 function openSpeed(btn) {
   if (speedBtn) return closeSpeed();
   speedBtn = btn; btn.setAttribute('aria-expanded', 'true');
-  $('speed').querySelector('div').replaceChildren(...SPEEDS.map(v => el('button', { textContent: num(v) + '×', ariaPressed: String(v === base), onclick: () => { chooseSpeed(v); closeSpeed(); } })));
+  $('speed').querySelector('div').replaceChildren(...SPEEDS.map(v => { const o = el('button', { textContent: num(v) + '×', ariaPressed: String(v === base) }); onTap(o, () => { chooseSpeed(v); closeSpeed(); }); return o; }));
   const box = $('speed'), r = btn.getBoundingClientRect(); box.hidden = false;
   const w = box.offsetWidth, h = box.offsetHeight, below = r.bottom + 8 + h <= innerHeight;
   box.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
   box.style.top = Math.max(8, below ? r.bottom + 8 : r.top - h - 8) + 'px';
 }
 addEventListener('pointerdown', e => { if (speedBtn && !e.target.closest('#speed,#ff,#qff')) closeSpeed(); }, true);
-addEventListener('resize', closeSpeed); addEventListener('scroll', closeSpeed, { passive: true });
+for (const t of ['resize', 'scroll']) addEventListener(t, () => { if (!filled()) closeSpeed(); }, { passive: true });   // a tutto schermo iPhone li genera da solo
+addEventListener('orientationchange', closeSpeed);
 addEventListener('keydown', e => { if (e.code === 'Escape') closeSpeed(); });
 for (const i of ['ff', 'qff']) {
   const b = $(i); let timer = 0, held = false;
   b.onpointerdown = e => { if (e.button || b.disabled) return; held = false; timer = setTimeout(() => { held = true; closeSpeed(); fast(true); }, 350); };
-  for (const t of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(t, () => { clearTimeout(timer); if (held) fast(false); });
-  b.onclick = () => { if (held) { held = false; return; } openSpeed(b); };
+  for (const t of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(t, () => { clearTimeout(timer); if (boost && held) fast(false); });
+  onTap(b, () => { if (held) { held = false; return; } openSpeed(b); });
 }
 $('qrew').onpointerdown = e => { e.preventDefault(); rewind(true); };
 for (const t of ['pointerup', 'pointerleave', 'pointercancel']) $('qrew').addEventListener(t, () => rewind(false));
-document.addEventListener('touchmove', e => { if (filled() && !e.target.closest('dialog')) e.preventDefault(); }, { passive: false });
+document.addEventListener('touchmove', e => { if (filled() && !e.target.closest('dialog,#speed')) e.preventDefault(); }, { passive: false });
 document.addEventListener('dblclick', e => { if (filled()) e.preventDefault(); });
 
 // lo schermo resta acceso mentre si gioca

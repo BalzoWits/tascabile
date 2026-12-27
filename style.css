@@ -142,3 +142,5 @@ body.fill{overflow:hidden;position:fixed;inset:0}
 #speed div{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0}#speed button{background:var(--bg);padding:0;min-height:48px;font-weight:700}
 #speed button[aria-pressed=true]{background:var(--hot);color:#fff}#speed small{display:block;font-size:14px;line-height:1.35}
 #quick b{color:#fff;font-size:15px}
+#ver{display:block;margin-top:12px;text-align:center;font-size:13px}#speed button{touch-action:none}
+#menu{touch-action:none}
